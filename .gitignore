@@ -1,0 +1,14 @@
+*.apk
+*.apks
+*.obb
+*.rar
+*.so
+*.dex
+*.nro
+*.zip
+*.log
+report.json
+local/
+deps/
+__pycache__/
+build/
