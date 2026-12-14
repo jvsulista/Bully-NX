@@ -146,7 +146,7 @@ static jvalue view_call(JObj *o,const jvalue *a,const JMethod *m){
     * their parents; independently attached children of the outer
     * ContainerLayout remain. Never detach that entire container here. */
    field_int(o,"loadingGrid",0);field_int(o,"innerRemoved",1);
-   debugPrintf("[hal-view] screen inner view cleaned handle=%d children=%u\n",jni_get_field(o,"handle").i,t->count);
+   debugPrintf("[hal-view] screen inner view cleaned handle=%d children=%u; outer container stays in viewport\n",jni_get_field(o,"handle").i,t->count);
    log_flush_ring();return jv_none();
   }
   if(!strcmp(n,"showLoadingGrid")&&a&&a[0].z){
@@ -173,6 +173,10 @@ static jvalue view_call(JObj *o,const jvalue *a,const JMethod *m){
    field_float(o,"py",a[1].f);field_float(o,"pw",a[2].f);field_float(o,"ph",a[3].f);
   }
   field_int(o,"boundsSet",1);
+   if(!screen&&t->parent&&a[2].f>=1000.0f&&a[3].f>=500.0f){
+    static unsigned layout_changes;
+    if(++layout_changes<=64)debugPrintf("[hal-layout] full view handle=%d parent=%d x=%.1f y=%.1f w=%.1f h=%.1f\n",jni_get_field(o,"handle").i,jni_get_field(t->parent,"handle").i,a[0].f,a[1].f,a[2].f,a[3].f);
+   }
   if(screen){static unsigned changes;if(++changes<=16||changes%256==0){debugPrintf("[hal-geometry] screen bounds handle=%d x=%.1f y=%.1f w=%.1f h=%.1f loadingX=%.1f\n",jni_get_field(o,"handle").i,a[0].f,a[1].f,a[2].f,a[3].f,a[0].f-a[2].f);log_flush_ring();}}
   return jv_none();
  }
@@ -276,6 +280,13 @@ static float vf(JObj *o,const char *n){return jni_get_field(o,n).f;}
 static HalAffine view_matrix(JObj *o,ViewTree *t,HalAffine parent){
  float x=vf(o,"originX"),y=vf(o,"originY");
  HalAffine local=ha_identity();
+ /* After andScreen.cleanup the translated inner layout is gone, but the
+  * outer Activity container still owns independently attached children.
+  * Do not propagate the departed inner layout's translation to these
+  * children (or to their input/clipping coordinates). Keep the original
+  * bounds and callbacks intact. Before cleanup preserve the animation. */
+ if(!t->parent&&jni_is(o,HAL "andScreen")&&jni_get_field(o,"innerRemoved").i)
+  return parent;
  if(t->transformed){local=t->matrix;local.x-=x;local.y-=y;}
  else{local.x=x;local.y=y;}
  return ha_compose(parent,local);
