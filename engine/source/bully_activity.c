@@ -104,23 +104,49 @@ int bully_activity_assets_start(so_module *game){
  * those two values to false/true. The registered native init establishes
  * GetThiz(), caches method IDs and starts its own worker. Never retry it
  * after a partial failure. */
-int bully_activity_preload(so_module *game){
+int bully_activity_preload(so_module *game,so_module *loader){
  if(!game||!g_activity||game->state!=SO_SEALED||!game->inited||
     !g_jni_env||g_native_init_attempted||g_preload_attempted||bully_jni_exception_pending())return -20;
  if(jni_get_field(g_activity,"GetGLExtensions").z||
     !jni_get_field(g_activity,"supportPauseResume").z)return -21;
  uintptr_t native=(uintptr_t)bully_jni_native_sig("com/nvidia/devtech/NvEventQueueActivity","init","(Z)Z");
- /* Exact original JNINativeMethod table entry of the verified APK image:
-  * init / (Z)Z / Thumb function at image offset 0x9859fd. The entry must
-  * come from RegisterNatives, not a synthetic registration or raw address. */
+ /* The supplied APK's Fastman92 loader replaces the init table entry
+  * before RegisterNatives. V0.116 incorrectly rejected this real wrapper.
+  * Validate the exact loader function AND its saved original target; call
+  * the registered wrapper, never skip the plugin application-init stage. */
  uintptr_t base=(uintptr_t)game->load_virtbase;
- if(!native||native!=base+0x9859fdu||
-    so_find_module_by_addr((void*)(native&~(uintptr_t)1))!=game)return -22;
- int rx=0;
+ uintptr_t original=base+0x9859fdu;
+ uintptr_t target=0;int rx=0;
  for(int i=0;i<game->phnum;i++){
   const Elf32_Phdr *seg=&game->phdr[i];
   if(seg->p_type==PT_LOAD&&(seg->p_flags&PF_X)&&0x9859fcu>=seg->p_vaddr&&
      0x9859feull<=(uint64_t)seg->p_vaddr+seg->p_memsz)rx=1;
+ }
+ if(!rx||so_find_module_by_addr((void*)(original&~(uintptr_t)1))!=game)return -22;
+ if(native==original){
+  debugPrintf("[activity] direct original init registered\n");
+ }else{
+  if(!loader||loader->state!=SO_SEALED||!loader->inited||!loader->base_name||
+     strcmp(loader->base_name,"libFastman92pluginLoader_ANDROID_ARM32.so"))return -22;
+  uintptr_t lb=(uintptr_t)loader->load_virtbase;
+  uintptr_t wrapper=checked(loader,"_ZN19CPluginLoaderHelper25NvEventQueueActivity_initEP7_JNIEnvP8_jobjecth");
+  /* Confirm the saved-original slot in the exact loader's RW data segment
+   * (ELF dynsym: original_NvEventQueueActivity_init at 0x2224c). */
+  int readable=0;
+  for(int i=0;i<loader->phnum;i++){
+   const Elf32_Phdr *seg=&loader->phdr[i];
+   if(seg->p_type==PT_LOAD&&(seg->p_flags&(PF_R|PF_W))==(PF_R|PF_W)&&
+      0x2224cu>=seg->p_vaddr&&0x22250ull<=(uint64_t)seg->p_vaddr+seg->p_memsz)readable=1;
+  }
+  if(!readable||!wrapper||wrapper!=lb+0x82b5u||native!=wrapper){
+   debugPrintf("[activity] invalid init hook: registered=%p expected=%p\n",(void*)native,(void*)wrapper);
+   log_flush_ring();return -22;
+  }
+  uint32_t saved=0;memcpy(&saved,(const void*)(lb+0x2224cu),sizeof saved);
+  target=(uintptr_t)saved;
+  debugPrintf("[activity] Fastman92 init wrapper=%p saved original=%p expected=%p\n",
+   (void*)wrapper,(void*)target,(void*)original);log_flush_ring();
+  if(target!=original)return -22;
  }
  uintptr_t thiz=checked(game,"_Z7GetThizv");
  uintptr_t preload=checked(game,"Java_com_rockstargames_bully_bully_PreLoadGame");

@@ -4,6 +4,6 @@
 /* Execute the original NvEventQueueActivity APK initialization subphase.
  * Does not claim to execute the complete Java onCreate or launch gameplay. */
 int bully_activity_assets_start(so_module *game);
-int bully_activity_preload(so_module *game);
+int bully_activity_preload(so_module *game,so_module *loader);
 int bully_activity_hal_context(void);
 #endif

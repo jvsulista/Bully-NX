@@ -1,10 +1,11 @@
-# Bully-NX V0.116 — teste de inicialização ARM32
+# Bully-NX V0.117 — teste de inicialização ARM32
 
 Esta compilação é solicitada para verificar o progresso no console. Não é uma versão jogável: o código ainda termina intencionalmente após a preparação do HAL, antes da função main da engine.
 
 Mantenha o APK e os OBBs já instalados. Substitua somente /switch/Bully-NX/Bully-NX.nro. Abra usando o mesmo carregador ARM32 e modo título utilizados no teste V0.108.
 
 Após encerrar, envie debug.log e debug.prev.log da pasta do jogo. Procure:
+- [activity] Fastman92 init wrapper=... saved original=... expected=...
 - [activity] original init returned
 - [activity] original PreLoadGame returned
 - [hal-context] actual activity and application context available

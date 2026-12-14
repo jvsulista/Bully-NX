@@ -239,7 +239,7 @@ void port_run(void) {
   rc=bully_activity_assets_start(&modules[2].image);
   if(rc)fatal_error("Inicializacao dos recursos Android falhou (%d). Consulte debug.log.",rc);
   dcr_setup_progress("Recursos APK validados pela engine",990);
-  rc=bully_activity_preload(&modules[2].image);
+  rc=bully_activity_preload(&modules[2].image,&modules[0].image);
   if(rc)fatal_error("Inicializacao da atividade / PreLoadGame falhou (%d). Consulte debug.log.",rc);
   log_flush_ring();
   rc=bully_activity_hal_context();
