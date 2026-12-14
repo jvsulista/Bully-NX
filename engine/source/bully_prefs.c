@@ -77,8 +77,8 @@ int bp_save(const BpStore *s,const char *path){
  if(!s||!path||s->count>BP_MAX){errno=EINVAL;return -1;}
  char tmp[1024];int n=snprintf(tmp,sizeof tmp,"%s.tmp",path);
  if(n<0||(size_t)n>=sizeof tmp){errno=ENAMETOOLONG;return -1;}
- if(ensure_parent(path))return -1;
- FILE *f=fopen(tmp,"wb");if(!f)return -1;
+ if(ensure_parent(path))return -2;
+ FILE *f=fopen(tmp,"wb");if(!f)return -3;
  int rc=fwrite("BP01",1,4,f)!=4||write32(f,s->count);
  for(unsigned i=0;i<s->count&&!rc;i++){
   const BpEntry *e=&s->items[i];
@@ -87,10 +87,11 @@ int bp_save(const BpStore *s,const char *path){
      fwrite(e->key,1,k,f)!=k||fwrite(e->text,1,v,f)!=v;
  }
  int saved=rc?(errno?errno:EIO):0;
- if(!rc&&fflush(f)){rc=-1;saved=errno;}
- if(!rc&&fsync(fileno(f))){rc=-1;saved=errno;}
- if(fclose(f)&&!rc){rc=-1;saved=errno;}
- if(!rc&&rename(tmp,path)){rc=-1;saved=errno;}
+ if(rc)rc=-4;
+ if(!rc&&fflush(f)){rc=-5;saved=errno;}
+ if(!rc&&fsync(fileno(f))){rc=-6;saved=errno;}
+ if(fclose(f)&&!rc){rc=-7;saved=errno;}
+ if(!rc&&rename(tmp,path)){rc=-8;saved=errno;}
  if(rc){remove(tmp);errno=saved?saved:EIO;}
- return rc?-1:0;
+ return rc;
 }
