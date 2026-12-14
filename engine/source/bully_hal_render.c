@@ -3,6 +3,7 @@
  * font bytes come from the local APK. Context lifetime is owned by HAL main.
  * Release the window before handing it to the native game's SurfaceView. */
 #include "bully_hal_render.h"
+#include "bully_hal_affine.h"
 #include "bully_hal_views.h"
 #include "bully_hal_input.h"
 #include "bully_assets.h"
@@ -25,6 +26,8 @@ static GLuint program,white,glyph;
 static GLint pos,uv,color,sampler;
 static int width,height,stopped;
 static unsigned frames;
+static HalAffine transform={1,0,0,1,0,0};
+void bully_hal_render_matrix(HalAffine m){transform=m;}
 static int last_drawn=-1;
 static unsigned long long atlas_bytes,atlas_tick;
 #define ATLAS_BUDGET (8ull*1024*1024)
@@ -95,8 +98,9 @@ void bully_hal_render_stop(void){
 }
 static void quad(GLuint tex,float x,float y,float w,float h,float u0,float v0,float u1,float v1,unsigned argb,float alpha){
  if(!tex||w<=0||h<=0||alpha<=0||!isfinite(x+y+w+h+alpha))return;
- float l=x*2/width-1,r=(x+w)*2/width-1,t=1-y*2/height,b=1-(y+h)*2/height;
- float v[]={l,t,u0,v0,r,t,u1,v0,l,b,u0,v1,r,b,u1,v1};
+ float xs[4],ys[4];ha_point(transform,x,y,xs,ys);ha_point(transform,x+w,y,xs+1,ys+1);ha_point(transform,x,y+h,xs+2,ys+2);ha_point(transform,x+w,y+h,xs+3,ys+3);
+ for(int i=0;i<4;i++){xs[i]=xs[i]*2/width-1;ys[i]=1-ys[i]*2/height;}
+ float v[]={xs[0],ys[0],u0,v0,xs[1],ys[1],u1,v0,xs[2],ys[2],u0,v1,xs[3],ys[3],u1,v1};
  glBindTexture(GL_TEXTURE_2D,tex);
  glUniform4f(color,((argb>>16)&255)/255.f,((argb>>8)&255)/255.f,(argb&255)/255.f,((argb>>24)&255)/255.f*fminf(alpha,1));
  glVertexAttribPointer((GLuint)pos,2,GL_FLOAT,GL_FALSE,4*sizeof(float),v);
@@ -165,7 +169,7 @@ int bully_hal_render_frame(void){
  glUseProgram(program);glActiveTexture(GL_TEXTURE0);glUniform1i(sampler,0);
  glBindBuffer(GL_ARRAY_BUFFER,0);glEnableVertexAttribArray((GLuint)pos);glEnableVertexAttribArray((GLuint)uv);
  int drawn=bully_hal_views_draw(width,height);
- bully_hal_render_clip(0,0,width,height);bully_hal_cursor_draw();
+ bully_hal_render_matrix(ha_identity());bully_hal_render_clip(0,0,width,height);bully_hal_cursor_draw();
  glDisableVertexAttribArray((GLuint)pos);glDisableVertexAttribArray((GLuint)uv);glDisable(GL_SCISSOR_TEST);
  if(!eglSwapBuffers(display,surface)){debugPrintf("[hal-render] swap failed 0x%x\n",eglGetError());log_flush_ring();return -1;}
  ++frames;

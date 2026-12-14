@@ -103,6 +103,11 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"com/rockstargames/hal/andView","setTransform","(FFFFFF)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andView","setDebugString","(Ljava/lang/String;)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andView","getDebugId","()Ljava/lang/String;",bully_j_hal_view},
+  {"com/rockstargames/hal/andView","setAntiFlicker","()V",bully_j_hal_view},
+  {"com/rockstargames/hal/andScreen","cleanup","()V",bully_j_hal_view},
   {"com/rockstargames/hal/andView","getHandle","()I",bully_j_hal_view},
   {"com/rockstargames/hal/andView","getAlpha","()F",bully_j_hal_view},
   {"com/rockstargames/hal/andView","getHidden","()Z",bully_j_hal_view},

@@ -7,6 +7,7 @@
 #include "bully_hal_atlas.h"
 #include "bully_hal_measure.h"
 #include "bully_hal_render.h"
+#include "bully_hal_affine.h"
 #include <switch.h>
 #include "dcr_path.h"
 #include "util.h"
@@ -19,7 +20,7 @@
 #define VIEW HAL "andView"
 #define IMAGE HAL "andImage"
 #define MAX_CHILDREN 256
-typedef struct {JObj *parent;JObj *children[MAX_CHILDREN];unsigned count;int attached;} ViewTree;
+typedef struct {JObj *parent;JObj *children[MAX_CHILDREN];unsigned count;int attached,transformed;HalAffine matrix;} ViewTree;
 static JObj *root;
 #define ROOT_MAX 32
 static JObj *roots[ROOT_MAX];
@@ -125,11 +126,24 @@ static jvalue view_call(JObj *o,const jvalue *a,const JMethod *m){
   while(t->count){JObj *c=t->children[t->count-1];if(detach(c))return bad(o,m,"invalid argument or state");}
   return jv_none();
  }
+ if(!strcmp(n,"setTransform")){
+  if(!a)return bad(o,m,"missing transform");
+  for(int i=0;i<6;i++)if(!isfinite(a[i].f)||fabsf(a[i].f)>1000000)return bad(o,m,"invalid transform");
+  t->matrix=(HalAffine){a[0].f,a[1].f,a[2].f,a[3].f,a[4].f,a[5].f};t->transformed=1;
+  return jv_none();
+ }
+ if(!strcmp(n,"setDebugString")){if(!a)return bad(o,m,"missing debug label");field_obj(o,"debugString",a[0].l);return jv_none();}
+ if(!strcmp(n,"getDebugId"))return jv_l(jni_str_fmt("%d",jni_get_field(o,"handle").i));
+ if(!strcmp(n,"setAntiFlicker")){field_int(o,"antiFlicker",1);return jv_none();}
+ if(!strcmp(n,"cleanup")&&jni_is(o,HAL "andScreen")){
+  field_int(o,"loadingGrid",0);return !detach(o)?jv_none():bad(o,m,"screen cleanup failed");
+ }
  if(!strcmp(n,"setBounds")){
   if(!a)return bad(o,m,"invalid argument or state");
   const char *keys[]={"originX","originY","width","height","paddingR","paddingB"};
   for(int i=0;i<6;i++)if(!isfinite(a[i].f)||fabsf(a[i].f)>1000000)return bad(o,m,"invalid argument or state");
   for(int i=0;i<6;i++)field_float(o,keys[i],(i==2||i==3)&&a[i].f<0?600.0f:a[i].f);
+  field_int(o,"boundsSet",1);
   return jv_none();
  }
  if(!strcmp(n,"setBackgroundColour")||!strcmp(n,"setTextColour")){
@@ -225,54 +239,91 @@ static Clip intersect(Clip a,Clip b){
  return (Clip){x,y,fmaxf(0,r-x),fmaxf(0,bottom-y)};
 }
 static float vf(JObj *o,const char *n){return jni_get_field(o,n).f;}
-static int draw_view(JObj *o,float px,float py,Clip clip,float parent_alpha,int depth,int *remaining){
+/* ContainerLayout.updateLayoutParams in the APK maps its local rect with
+ * matrix translation minus boundsRect.left/top. The Canvas offset matrix
+ * then subtracts the mapped rectangle's origin, which the parent restores
+ * through LayoutParams. Compose the equivalent matrix once per view. */
+static HalAffine view_matrix(JObj *o,ViewTree *t,HalAffine parent){
+ float x=vf(o,"originX"),y=vf(o,"originY");
+ HalAffine local=ha_identity();
+ if(t->transformed){local=t->matrix;local.x-=x;local.y-=y;}
+ else{local.x=x;local.y=y;}
+ return ha_compose(parent,local);
+}
+static Clip mapped(HalAffine m,float w,float h){
+ float x[4],y[4];ha_point(m,0,0,x,y);ha_point(m,w,0,x+1,y+1);
+ ha_point(m,0,h,x+2,y+2);ha_point(m,w,h,x+3,y+3);
+ float l=x[0],r=x[0],t=y[0],b=y[0];
+ for(int i=1;i<4;i++){l=fminf(l,x[i]);r=fmaxf(r,x[i]);t=fminf(t,y[i]);b=fmaxf(b,y[i]);}
+ return (Clip){l,t,r-l,b-t};
+}
+static void dimensions(JObj *o,int depth,Clip screen,float *w,float *h){
+ *w=vf(o,"width");*h=vf(o,"height");
+ if(depth==0&&!jni_get_field(o,"boundsSet").i){*w=screen.w;*h=screen.h;}
+}
+static int draw_view(JObj *o,HalAffine parent,Clip screen,Clip clip,float parent_alpha,int depth,int *remaining){
  ViewTree *t=tree(o);
  if(!t||depth>64||*remaining<=0||jni_get_field(o,"hidden").i)return 0;
  --*remaining;
- float x=px+vf(o,"originX"),y=py+vf(o,"originY"),w=vf(o,"width"),h=vf(o,"height"),alpha=parent_alpha*vf(o,"alpha");
- if(depth==0&&(w<=0||h<=0)){w=clip.w;h=clip.h;}
- if(!isfinite(x+y+w+h+alpha)||w<=0||h<=0||alpha<=0)return 0;
- Clip bounds={x,y,w,h},inside=intersect(clip,bounds);
- if(inside.w<=0||inside.h<=0)return 0;
- bully_hal_render_clip((int)inside.x,(int)inside.y,(int)ceilf(inside.w),(int)ceilf(inside.h));
- unsigned bg=(unsigned)jni_get_field(o,"backgroundColour").i;
- if(bg>>24)bully_hal_render_rect(x,y,w,h,bg,alpha);
- JObj *image=jni_get_field(o,"backgroundImage").l;
- if(!image)image=jni_get_field(o,"normalImage").l;
- if(image)bully_hal_render_image(image,x,y,w,h,alpha);
- image=jni_get_field(o,"image").l;if(image)bully_hal_render_image(image,x,y,w,h,alpha);
- if(jni_is(o,HAL "andLabel"))bully_hal_draw_text(o,x,y,w,h,alpha);
- Clip childclip=jni_get_field(o,"clippingChildren").i?inside:clip;
- int count=1;
- for(unsigned i=0;i<t->count;i++)count+=draw_view(t->children[i],x,y,childclip,alpha,depth+1,remaining);
+ float w,h;dimensions(o,depth,screen,&w,&h);
+ float alpha=parent_alpha*vf(o,"alpha");
+ HalAffine m=view_matrix(o,t,parent);
+ if(!isfinite(w+h+alpha+m.a+m.b+m.c+m.d+m.x+m.y)||alpha<=0)return 0;
+ Clip inside=intersect(clip,mapped(m,fmaxf(w,0),fmaxf(h,0)));
+ int visible=w>0&&h>0&&inside.w>0&&inside.h>0;
+ int clips=jni_get_field(o,"clippingChildren").i;
+ if(!visible&&clips)return 0;
+ int count=0;
+ if(visible){
+  bully_hal_render_matrix(m);
+  bully_hal_render_clip((int)floorf(inside.x),(int)floorf(inside.y),(int)ceilf(inside.x+inside.w)-(int)floorf(inside.x),(int)ceilf(inside.y+inside.h)-(int)floorf(inside.y));
+  unsigned bg=(unsigned)jni_get_field(o,"backgroundColour").i;
+  if(bg>>24)bully_hal_render_rect(0,0,w,h,bg,alpha);
+  JObj *image=jni_get_field(o,"backgroundImage").l;
+  if(!image)image=jni_get_field(o,"normalImage").l;
+  if(image)bully_hal_render_image(image,0,0,w,h,alpha);
+  image=jni_get_field(o,"image").l;if(image)bully_hal_render_image(image,0,0,w,h,alpha);
+  if(jni_is(o,HAL "andLabel"))bully_hal_draw_text(o,0,0,w,h,alpha);
+  count=1;
+ }
+ Clip childclip=clips?inside:clip;
+ for(unsigned i=0;i<t->count;i++)count+=draw_view(t->children[i],m,screen,childclip,alpha,depth+1,remaining);
  return count;
+}
+static int previous_visible=-1;
+static void geometry(JObj *o,int level,int *budget){
+ ViewTree *t=tree(o);if(!t||level>2||*budget<=0)return;--*budget;
+ debugPrintf("[hal-geometry] level=%d handle=%d bounds=(%.1f,%.1f %.1fx%.1f) alpha=%.2f hidden=%d clip=%d children=%u transform=%d\n",
+ level,jni_get_field(o,"handle").i,vf(o,"originX"),vf(o,"originY"),vf(o,"width"),vf(o,"height"),vf(o,"alpha"),jni_get_field(o,"hidden").i,jni_get_field(o,"clippingChildren").i,t->count,t->transformed);
+ for(unsigned i=0;i<t->count;i++)geometry(t->children[i],level+1,budget);
 }
 int bully_hal_views_draw(int width,int height){
  mutexLock(&view_lock);int limit=1024;
- int n=0;for(unsigned i=0;i<root_count;i++)n+=draw_view(roots[i],0,0,(Clip){0,0,(float)width,(float)height},1,0,&limit);
- dirty=0;mutexUnlock(&view_lock);return n;
+ Clip screen={0,0,(float)width,(float)height};
+ int n=0;for(unsigned i=0;i<root_count;i++)n+=draw_view(roots[i],ha_identity(),screen,screen,1,0,&limit);
+ if(n==0&&previous_visible!=0){int budget=24;debugPrintf("[hal-geometry] no visible views; roots=%u\n",root_count);for(unsigned i=0;i<root_count;i++)geometry(roots[i],0,&budget);log_flush_ring();}
+ previous_visible=n;dirty=0;mutexUnlock(&view_lock);return n;
 }
-
 void bully_hal_views_invalidate(void){mutexLock(&view_lock);dirty=1;mutexUnlock(&view_lock);}
-static JObj *hit(JObj *o,float px,float py,Clip clip,float alpha,float sx,float sy,int depth,int *limit){
+static JObj *hit(JObj *o,HalAffine parent,Clip screen,Clip clip,float alpha,float sx,float sy,int depth,int *limit){
  ViewTree *t=tree(o);if(!t||depth>64||*limit<=0||jni_get_field(o,"hidden").i)return NULL;--*limit;
- float x=px+vf(o,"originX"),y=py+vf(o,"originY"),w=vf(o,"width"),h=vf(o,"height");
- alpha*=vf(o,"alpha");
- if(depth==0&&(w<=0||h<=0)){w=clip.w;h=clip.h;}
- if(!isfinite(x+y+w+h+alpha)||w<=0||h<=0||alpha<=0||!jni_get_field(o,"userInteractionEnabled").i)return NULL;
- Clip inside=intersect(clip,(Clip){x,y,w,h});
- if(inside.w<=0||inside.h<=0)return NULL;
- Clip childclip=jni_get_field(o,"clippingChildren").i?inside:clip;
+ float w,h;dimensions(o,depth,screen,&w,&h);alpha*=vf(o,"alpha");
+ if(!isfinite(w+h+alpha)||alpha<=0||!jni_get_field(o,"userInteractionEnabled").i)return NULL;
+ HalAffine m=view_matrix(o,t,parent);float lx,ly;
+ if(!ha_inverse_point(m,sx,sy,&lx,&ly))return NULL;
+ if(sx<clip.x||sy<clip.y||sx>=clip.x+clip.w||sy>=clip.y+clip.h)return NULL;
+ int local=lx>=0&&ly>=0&&lx<w&&ly<h;
+ int clips=jni_get_field(o,"clippingChildren").i;
+ if(clips&&!local)return NULL;
+ Clip childclip=clips?intersect(clip,mapped(m,fmaxf(w,0),fmaxf(h,0))):clip;
  for(unsigned i=t->count;i>0;i--){
-  JObj *r=hit(t->children[i-1],x,y,childclip,alpha,sx,sy,depth+1,limit);if(r)return r;
+  JObj *r=hit(t->children[i-1],m,screen,childclip,alpha,sx,sy,depth+1,limit);if(r)return r;
  }
- if(sx>=inside.x&&sy>=inside.y&&sx<inside.x+inside.w&&sy<inside.y+inside.h&&jni_is(o,HAL "andButton"))return o;
- return NULL;
+ return local&&jni_is(o,HAL "andButton")?o:NULL;
 }
 JObj *bully_hal_views_hit_button(float x,float y,int w,int h){
- mutexLock(&view_lock);int limit=1024;
- /* Only the top attached root receives input; do not click through a modal. */
- JObj *r=root?hit(root,0,0,(Clip){0,0,(float)w,(float)h},1,x,y,0,&limit):NULL;
+ mutexLock(&view_lock);int limit=1024;Clip screen={0,0,(float)w,(float)h};
+ JObj *r=root?hit(root,ha_identity(),screen,screen,1,x,y,0,&limit):NULL;
  if(r)jni_retain(r);
  mutexUnlock(&view_lock);return r;
 }

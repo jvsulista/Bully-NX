@@ -23,6 +23,7 @@ static int threads_running=1;
 static uint64_t deadline;
 static int pending,prepared;
 static unsigned delivered,runnable_delivered;
+static unsigned scheduled;
 int bully_jni_exception_pending(void);
 void *bully_jni_native_sig(const char*,const char*,const char*);
 int bully_hal_loop_prepare(so_module *game,JObj *wrapper){
@@ -60,7 +61,9 @@ jvalue bully_j_hal_schedule(JObj *o,const jvalue *a,const JMethod *m){
  uint64_t now=dcr_monotonic_ns(),next=now+30000000ull;
  if(!pending||next<deadline)deadline=next;
  pending=1;
- mutexUnlock(&lock);return jv_none();
+ unsigned count=++scheduled;mutexUnlock(&lock);
+ if(count==1){debugPrintf("[hal-loop] first ActivityWrapper.addUpdateCallback requested\n");log_flush_ring();}
+ return jv_none();
 }
 jvalue bully_j_hal_thread(JObj *o,const jvalue *a,const JMethod *m){
  (void)o;
