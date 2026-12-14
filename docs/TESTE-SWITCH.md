@@ -1,4 +1,4 @@
-# Bully-NX V0.108 — teste de inicialização ARM32
+# Bully-NX V0.109 — teste de inicialização ARM32
 
 **Não é uma versão jogável.** Este NRO contém o carregador e o código de inicialização nativa real. O objetivo é verificar as etapas no console e obter os logs. A implementação ainda não chama o fluxo completo de atividade Android nem inicia a gameplay. Pode encerrar após a inicialização ou apresentar erro. Não é um emulador nem contém arquivos comerciais.
 

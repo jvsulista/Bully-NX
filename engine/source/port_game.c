@@ -15,6 +15,7 @@
 #include "bully_wrapper.h"
 #include "bully_hal_entry.h"
 #include "bully_native_boot.h"
+#include "bully_activity.h"
 #include "rt_boot.h"
 #include "error.h"
 #include "rt_window.h"
@@ -140,7 +141,7 @@ static int verify_obbs(void) {
   return 0;
 }
 int port_load(const char *apk) {
-  debugPrintf("[bully] V0.108: validating APK native library inventory\n");log_flush_ring();
+  debugPrintf("[bully] V0.109: validating APK native library inventory\n");log_flush_ring();
   if(verify_apk(apk)) fatal_error("APK incompativel com esta versao do port.");
   if(verify_obbs()) fatal_error("Falha na verificacao dos OBBs.");
   debugPrintf("[bully] both OBBs verified; extracting APK libraries and classes\n");log_flush_ring();
@@ -234,7 +235,11 @@ void port_run(void) {
   int rc=bully_native_boot(boot);
   if(rc)fatal_error("Inicializacao nativa falhou (%d). Consulte debug.log.",rc);
   debugPrintf("[bully] original native startup returned; activity/PreLoadGame still required\n");log_flush_ring();
-  fatal_error("Inicializacao nativa concluida.\nA atividade Android ainda nao esta implementada nesta versao de teste.");
+  dcr_setup_progress("Inicializando recursos originais do APK",980);
+  rc=bully_activity_assets_start(&modules[2].image);
+  if(rc)fatal_error("Inicializacao dos recursos Android falhou (%d). Consulte debug.log.",rc);
+  dcr_setup_progress("Recursos APK validados pela engine",990);
+  fatal_error("Recursos APK inicializados e lidos pela engine original.\nAinda faltam systemInit, atividade completa e PreLoadGame.");
 #else
   debugPrintf("[bully] guest execution not enabled\n");
 #endif
