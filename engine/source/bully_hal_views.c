@@ -63,7 +63,9 @@ static int add(JObj *o,JObj *child){
  for(JObj *v=o;v;){if(v==child)return -1;ViewTree *t=tree(v);v=t?t->parent:NULL;}
  jni_retain(child);
  if(detach(child)){jni_release(child);return -1;}
- p->children[p->count++]=child;c->parent=o;return 0;
+ p->children[p->count++]=child;c->parent=o;
+ static unsigned links;if(++links<=192){debugPrintf("[hal-tree] attach parent=%d child=%d class=%s\n",jni_get_field(o,"handle").i,jni_get_field(child,"handle").i,child->cls->name);}
+ return 0;
 }
 static JObj *create(const char *cls,int handle){
  JObj *o=jni_new(cls);ViewTree *t=calloc(1,sizeof *t);
@@ -400,6 +402,10 @@ int bully_hal_views_dispatch_attachments(void){
   mutexUnlock(&view_lock);
   if(!o)break;
   jint handle=jni_get_field(o,"handle").i;
+  if(attach_delivered<32){
+   mutexLock(&view_lock);ViewTree *t=tree(o);JObj *p=t?t->parent:NULL;
+   debugPrintf("[hal-tree] dispatch handle=%d parent=%d class=%s bounds=(%.1f %.1f %.1f %.1f)\n",handle,p?jni_get_field(p,"handle").i:0,o->cls->name,vf(o,"originX"),vf(o,"originY"),vf(o,"width"),vf(o,"height"));mutexUnlock(&view_lock);log_flush_ring();
+  }
   /* Native callback may synchronously change the view tree. No view lock held. */
   ((void(*)(void*,JObj*,jint))attach_callback)(g_jni_env,o,handle);
   jni_release(o);

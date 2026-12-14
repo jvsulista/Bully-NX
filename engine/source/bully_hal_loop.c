@@ -107,5 +107,5 @@ int bully_hal_loop_run(void){
   if(bully_hal_http_poll())return -5;
   svcSleepThread(1000000ll);
  }
- bully_hal_render_stop();rt_applet_stop();log_flush_ring();return 0;
+ bully_hal_http_stop();bully_hal_render_stop();rt_applet_stop();log_flush_ring();return 0;
 }
