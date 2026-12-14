@@ -15,6 +15,7 @@
 #include "bully_wrapper.h"
 #include "bully_hal_entry.h"
 #include "rt_boot.h"
+#include "error.h"
 
 typedef struct {
   const char *name;
@@ -38,6 +39,27 @@ static const char *const libs[]={
 const RtSetupPlan port_setup_plan={
   .libs=libs,.nlibs=COUNT,.libs_p0=0,.libs_p1=850,.classes_p0=850,.classes_p1=1000
 };
+/* Extract the exact APK members into the Android native-library directory,
+ * separate from saves and other user files. The loader enumerates it with opendir. */
+static void native_path(char *out,size_t cap,const char *name){
+ char member[192];
+ int n=snprintf(member,sizeof member,"native/%s",name);
+ if(n<0||(size_t)n>=sizeof member)fatal_error("Native library name too long");
+ rt_root_path(out,cap,member);
+}
+int port_setup_lib_override(const char *lib,unsigned long crc,RtSetupCtx *ctx){
+ unsigned i=0;for(;i<COUNT;i++)if(!strcmp(lib,modules[i].name))break;
+ if(i==COUNT||crc!=modules[i].crc)fatal_error("Unknown native library in setup");
+ char member[160],path[512];
+ snprintf(member,sizeof member,"lib/armeabi-v7a/%s",lib);
+ native_path(path,sizeof path,lib);
+ if(rt_file_size(path)==(long)modules[i].bytes&&rt_crc_of_file(path)==crc)return 1;
+ int idx=mz_zip_reader_locate_file(ctx->apk,member,NULL,MZ_ZIP_FLAG_CASE_SENSITIVE);
+ if(idx<0||rt_setup_extract_entry(ctx->apk,idx,path,"Extracting native libraries",(int)(i*850/COUNT),(int)((i+1)*850/COUNT))||
+    rt_file_size(path)!=(long)modules[i].bytes||rt_crc_of_file(path)!=crc)
+   fatal_error("Cannot extract verified native library %s",lib);
+ return 1;
+}
 static int verify_apk(const char *apk) {
   mz_zip_archive zip={0};
   if(!mz_zip_reader_init_file(&zip,apk,0)) return -1;
@@ -101,7 +123,7 @@ int port_load(const char *apk) {
   unsigned order[COUNT];
   int blocked=0;
   for(unsigned i=0;i<COUNT;i++){
-    rt_root_path(paths[i],sizeof paths[i],modules[i].name);
+    native_path(paths[i],sizeof paths[i],modules[i].name);
     int rc=verify_local(paths[i],&modules[i],&deps[i]);
     if(rc<0){debugPrintf("[bully] module failed structural validation: %s (%d)\n",modules[i].name,rc);return -1;}
     if(rc)blocked=1;
@@ -122,6 +144,11 @@ int port_load(const char *apk) {
   }
   for(unsigned i=0;i<COUNT;i++)
     if(so_relocate(&modules[i].image)!=0) return -1;
+  for(unsigned i=0;i<COUNT;i++){
+    int fixed=so_fix_kuser_helpers(&modules[i].image);
+    if(fixed<0)return -1;
+    debugPrintf("[bully] %s: %d Linux kernel helper references adapted\n",modules[i].name,fixed);
+  }
   int missing=0;
   for(unsigned i=0;i<COUNT;i++)
     missing+=so_resolve(&modules[i].image,dcr_imports,dcr_imports_count,0);
