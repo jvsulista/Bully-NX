@@ -17,6 +17,8 @@
 #include "bully_native_boot.h"
 #include "rt_boot.h"
 #include "error.h"
+#include "rt_window.h"
+#include "rt_cfg.h"
 
 typedef struct {
   const char *name;
@@ -179,16 +181,28 @@ int port_load(const char *apk) {
   /* Guest code remains disabled until real plugin memory patch handling and JNI lifecycle are available. */
   if(!so_try_find_addr_rx(game,"JNI_OnLoad") || bully_hal_preflight(game)) return -1;
 #if defined(BULLY_ENABLE_NATIVE_STARTUP_TEST) && BULLY_ENABLE_NATIVE_STARTUP_TEST
-  so_module *boot[BULLY_MODULE_COUNT];
-  for(unsigned i=0;i<COUNT;i++)boot[i]=&modules[i].image;
-  if(bully_native_boot(boot))return -1;
-  debugPrintf("[bully] native startup returned; Java activity setup still required\n");
+  /* Runtime main now initializes guest scheduler and services before port_run. */
+  debugPrintf("[bully] validated staging complete; proceeding to runtime services\n");
+  return 0;
 #endif
 #endif
   debugPrintf("[bully] guest lifecycle not ready; execution disabled\n");
   return -1;
 }
 void port_run(void) {
-  /* Not reachable until constructor order, lifecycle and services are validated. */
+#if defined(BULLY_ENABLE_RELOCATION_BRINGUP) && BULLY_ENABLE_RELOCATION_BRINGUP && defined(BULLY_ENABLE_NATIVE_STARTUP_TEST) && BULLY_ENABLE_NATIVE_STARTUP_TEST
+  const RtConfig *cfg=rt_config();
+  if(!cfg||cfg->res_w<=0||cfg->res_h<=0)fatal_error("Invalid rendering configuration");
+  dcr_window_set_size(cfg->res_w,cfg->res_h);
+  int w,h;dcr_window_size(&w,&h);
+  if(w!=cfg->res_w||h!=cfg->res_h)fatal_error("Rendering size mismatch");
+  debugPrintf("[bully] runtime services ready; virtual display %dx%d\n",w,h);
+  so_module *boot[BULLY_MODULE_COUNT];
+  for(unsigned i=0;i<COUNT;i++)boot[i]=&modules[i].image;
+  int rc=bully_native_boot(boot);
+  if(rc){debugPrintf("[bully] native startup failed: %d\n",rc);return;}
+  debugPrintf("[bully] original native startup returned; activity/PreLoadGame still required\n");
+#else
   debugPrintf("[bully] guest execution not enabled\n");
+#endif
 }

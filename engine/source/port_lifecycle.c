@@ -4,6 +4,7 @@
 #include "bully_java_assets.h"
 #include "bully_java_files.h"
 #include "bully_app_info.h"
+#include "bully_display.h"
 #include <unistd.h>
 #include "rt_cfg.h"
 #include "watchdog.h"
@@ -88,6 +89,16 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"android/content/Context","getSystemService","(Ljava/lang/String;)Ljava/lang/Object;",bully_j_window_manager},
+  {"android/app/Activity","getWindowManager","()Landroid/view/WindowManager;",bully_j_window_manager},
+  {"android/app/Activity","getWindow","()Landroid/view/Window;",bully_j_window},
+  {"android/view/WindowManager","getDefaultDisplay","()Landroid/view/Display;",bully_j_display},
+  {"android/view/Display","getWidth","()I",bully_j_display_dimension},
+  {"android/view/Display","getHeight","()I",bully_j_display_dimension},
+  {"android/view/Display","getSize","(Landroid/graphics/Point;)V",bully_j_display_size},
+  {"android/view/Display","getRealSize","(Landroid/graphics/Point;)V",bully_j_display_size},
+  {"android/view/Display","getMetrics","(Landroid/util/DisplayMetrics;)V",bully_j_display_size},
+  {"android/view/Display","getRealMetrics","(Landroid/util/DisplayMetrics;)V",bully_j_display_size},
   {"android/content/pm/PackageManager","getPackageInfo","(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;",bully_j_package_info},
   {"android/content/Context","getApplicationInfo","()Landroid/content/pm/ApplicationInfo;",bully_j_application_info},
   {"android/content/Context","getPackageCodePath","()Ljava/lang/String;",bully_j_package_path},
