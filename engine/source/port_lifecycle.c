@@ -13,6 +13,7 @@
 #include "bully_hal_context.h"
 #include "bully_hal_atlas.h"
 #include "bully_hal_layout.h"
+#include "bully_gamepad.h"
 #include <unistd.h>
 #include "rt_cfg.h"
 #include "watchdog.h"
@@ -97,6 +98,10 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"com/wardrumstudios/utils/WarGamepad","GetGamepadAxis","(II)F",bully_j_gamepad},
+  {"com/wardrumstudios/utils/WarGamepad","GetGamepadButtons","(I)I",bully_j_gamepad},
+  {"com/wardrumstudios/utils/WarGamepad","GetGamepadType","(I)I",bully_j_gamepad},
+  {"com/wardrumstudios/utils/WarGamepad","GetGamepadTrack","(III)I",bully_j_gamepad},
   {"com/rockstargames/hal/ContainerLayout","setBounds","(IIII)V",bully_j_hal_layout},
   {"com/rockstargames/hal/ContainerLayout","setTransform","(FFFFFF)V",bully_j_hal_layout},
   {"com/rockstargames/hal/ContainerLayout","setClipChildren","(Z)V",bully_j_hal_layout},

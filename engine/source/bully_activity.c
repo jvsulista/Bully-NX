@@ -2,6 +2,7 @@
 #include "bully_activity_gl.h"
 #include "bully_activity_storage.h"
 #include "bully_hal_context.h"
+#include "bully_gamepad.h"
 #include "bully_assets.h"
 #include "jni.h"
 #include "dcr_path.h"
@@ -124,6 +125,7 @@ int bully_activity_preload(so_module *game){
  uintptr_t thiz=checked(game,"_Z7GetThizv");
  uintptr_t preload=checked(game,"Java_com_rockstargames_bully_bully_PreLoadGame");
  if(!rx||!thiz||!preload)return -23;
+ if(bully_gamepad_init())return -27;
  g_native_init_attempted=1;
  debugPrintf("[activity] entering original systemInit native init(false)\n");log_flush_ring();
  jboolean ok=((jboolean(*)(void*,JObj*,jboolean))native)(g_jni_env,g_activity,0);
