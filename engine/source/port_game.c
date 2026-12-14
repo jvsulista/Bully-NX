@@ -11,6 +11,7 @@
 #include "bully_elf_guard.h"
 #include "bully_obb.h"
 #include "bully_init_guard.h"
+#include "bully_dependencies.h"
 #include "rt_boot.h"
 
 typedef struct {
@@ -53,7 +54,7 @@ static int verify_apk(const char *apk) {
   mz_zip_reader_end(&zip);
   return rc;
 }
-static int verify_local(const char *path,const BullyModule *m) {
+static int verify_local(const char *path,const BullyModule *m,uint32_t *deps) {
   if(rt_file_size(path)!=(long)m->bytes || rt_crc_of_file(path)!=m->crc) return -1;
   size_t n=0, span=0;
   unsigned loads=0;
@@ -61,6 +62,7 @@ static int verify_local(const char *path,const BullyModule *m) {
   int rc=bytes?bully_stage_verify(bytes,n,&span,&loads):-1;
   unsigned relocs=0;
   if(!rc) rc=bully_elf_guard(bytes,n,&relocs);
+  if(!rc) rc=bully_read_dependencies(bytes,n,libs,COUNT,deps);
   BullyInitInfo init={0};
   if(!rc){
     rc=bully_init_guard(bytes,n,&init);
@@ -90,19 +92,29 @@ int port_load(const char *apk) {
   if(verify_obbs()) return -1;
   dcr_setup_from_apk(apk);
   char paths[COUNT][256];
+  uint32_t deps[COUNT]={0},startup_mask=0;
+  unsigned order[COUNT];
+  int blocked=0;
   for(unsigned i=0;i<COUNT;i++){
     rt_root_path(paths[i],sizeof paths[i],modules[i].name);
-    if(verify_local(paths[i],&modules[i])) {
-      debugPrintf("[bully] module failed CRC/staging: %s\n",modules[i].name);
-      return -1;
-    }
+    int rc=verify_local(paths[i],&modules[i],&deps[i]);
+    if(rc<0){debugPrintf("[bully] module failed structural validation: %s (%d)\n",modules[i].name,rc);return -1;}
+    if(rc)blocked=1;
   }
+  if(bully_dependency_order(deps,COUNT,2,order,&startup_mask))return -1;
+  for(unsigned j=0;j<COUNT;j++){
+    unsigned i=order[j];
+    debugPrintf("[bully] native staging plan %u: %s (%s)\n",j+1,modules[i].name,(startup_mask&(1u<<i))?"DT_NEEDED startup closure":"outside startup closure");
+  }
+  if(blocked)return -1;
   /* so_load uses section-based symbol metadata. A separate bounds/relocation
    * audit must pass before this phase may run. The build currently keeps
    * this gate closed, even if the import generator eventually passes. */
 #if defined(BULLY_ENABLE_RELOCATION_BRINGUP) && BULLY_ENABLE_RELOCATION_BRINGUP
-  for(unsigned i=0;i<COUNT;i++)
-    if(so_load(&modules[i].image,paths[i],NULL,64u*1024u*1024u)!=0) return -1;
+  for(unsigned j=0;j<COUNT;j++){
+    unsigned i=order[j];
+    if(so_load(&modules[i].image,paths[i],NULL,64u*1024u*1024u)!=0)return -1;
+  }
   for(unsigned i=0;i<COUNT;i++)
     if(so_relocate(&modules[i].image)!=0) return -1;
   int missing=0;
