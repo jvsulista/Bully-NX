@@ -1,6 +1,7 @@
 #include "bully_activity.h"
 #include "bully_activity_gl.h"
 #include "bully_activity_storage.h"
+#include "bully_hal_context.h"
 #include "bully_assets.h"
 #include "jni.h"
 #include "dcr_path.h"
@@ -12,7 +13,7 @@
 #include <string.h>
 
 static JObj *g_activity;
-static int g_native_init_attempted,g_preload_attempted;
+static int g_native_init_attempted,g_preload_attempted,g_preload_complete;
 int bully_jni_exception_pending(void);
 void *bully_jni_native_sig(const char*,const char*,const char*);
 
@@ -138,5 +139,11 @@ int bully_activity_preload(so_module *game){
  jboolean loaded=((jboolean(*)(void*,JObj*))preload)(g_jni_env,g_activity);
  debugPrintf("[activity] original PreLoadGame returned %u\n",(unsigned)loaded);log_flush_ring();
  if(!loaded||bully_jni_exception_pending())return -26;
+ g_preload_complete=1;
  return 0;
+}
+
+int bully_activity_hal_context(void){
+ if(!g_preload_complete||!g_activity||bully_jni_exception_pending())return -1;
+ return bully_hal_context_prepare(g_activity);
 }

@@ -28,6 +28,7 @@ jobs:
       - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_manifest.c engine/source/bully_manifest.c -o /tmp/test_manifest && /tmp/test_manifest
       - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_egl_attrs.c engine/source/bully_egl_attrs.c -o /tmp/test_egl_attrs && /tmp/test_egl_attrs
       - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_archive_paths.c engine/source/bully_archive_paths.c -o /tmp/test_archive_paths && /tmp/test_archive_paths
+      - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_prefs.c engine/source/bully_prefs.c -o /tmp/test_prefs && /tmp/test_prefs /tmp/bully-prefs-test.bnx
       - run: python3 -m py_compile tools/prepare-port-io.py tools/prepare-port-jni.py tools/prepare-port-log.py
       - run: bash -n tools/build-game.sh && bash -n tools/check-game-objects.sh
   engine-audit:

@@ -9,6 +9,8 @@
 #include "bully_activity_gl.h"
 #include "bully_activity_storage.h"
 #include "bully_activity_service.h"
+#include "bully_hal_prefs.h"
+#include "bully_hal_context.h"
 #include <unistd.h>
 #include "rt_cfg.h"
 #include "watchdog.h"
@@ -93,6 +95,20 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"com/rockstargames/hal/andSecureData","Init","(Landroid/content/Context;)V",bully_j_hal_prefs},
+  {"com/rockstargames/hal/andSecureData","Save","()V",bully_j_hal_prefs},
+  {"com/rockstargames/hal/andSecureData","GetBool","(Ljava/lang/String;)Z",bully_j_hal_prefs},
+  {"com/rockstargames/hal/andSecureData","GetInt","(Ljava/lang/String;)I",bully_j_hal_prefs},
+  {"com/rockstargames/hal/andSecureData","GetFloat","(Ljava/lang/String;)F",bully_j_hal_prefs},
+  {"com/rockstargames/hal/andSecureData","GetString","(Ljava/lang/String;)Ljava/lang/String;",bully_j_hal_prefs},
+  {"com/rockstargames/hal/andSecureData","SetBool","(Ljava/lang/String;Z)V",bully_j_hal_prefs},
+  {"com/rockstargames/hal/andSecureData","SetInt","(Ljava/lang/String;I)V",bully_j_hal_prefs},
+  {"com/rockstargames/hal/andSecureData","SetFloat","(Ljava/lang/String;F)V",bully_j_hal_prefs},
+  {"com/rockstargames/hal/andSecureData","SetString","(Ljava/lang/String;Ljava/lang/String;)V",bully_j_hal_prefs},
+  {"com/rockstargames/hal/ActivityWrapper","getInstance","()Lcom/rockstargames/hal/ActivityWrapper;",bully_j_hal_context},
+  {"com/rockstargames/hal/ActivityWrapper","getActivity","()Landroid/app/Activity;",bully_j_hal_context},
+  {"com/rockstargames/hal/ActivityWrapper","getApplicationContext","()Landroid/content/Context;",bully_j_hal_context},
+  {"com/rockstargames/hal/ActivityWrapper","getVersion","()Ljava/lang/String;",bully_j_hal_context},
   {"com/nvidia/devtech/NvEventQueueActivity","getSupportPauseResume","()Z",bully_j_activity_gl},
   {"com/wardrumstudios/utils/WarMedia","ServiceAppCommand","(Ljava/lang/String;Ljava/lang/String;)Z",bully_j_service_command},
   {"com/rockstargames/bully/bully","ServiceAppCommand","(Ljava/lang/String;Ljava/lang/String;)Z",bully_j_service_command},

@@ -141,7 +141,7 @@ static int verify_obbs(void) {
   return 0;
 }
 int port_load(const char *apk) {
-  debugPrintf("[bully] V0.113: validating APK native library inventory\n");log_flush_ring();
+  debugPrintf("[bully] V0.114: validating APK native library inventory\n");log_flush_ring();
   if(verify_apk(apk)) fatal_error("APK incompativel com esta versao do port.");
   if(verify_obbs()) fatal_error("Falha na verificacao dos OBBs.");
   debugPrintf("[bully] both OBBs verified; extracting APK libraries and classes\n");log_flush_ring();
@@ -242,7 +242,9 @@ void port_run(void) {
   rc=bully_activity_preload(&modules[2].image);
   if(rc)fatal_error("Inicializacao da atividade / PreLoadGame falhou (%d). Consulte debug.log.",rc);
   log_flush_ring();
-  fatal_error("PreLoadGame original retornou sucesso.\nActivityWrapper.setActivity e servicos originais ainda precisam ser integrados antes de iniciar a partida.");
+  rc=bully_activity_hal_context();
+  if(rc)fatal_error("Preparacao de contexto/preferencias HAL falhou (%d).",rc);
+  fatal_error("PreLoadGame e contexto HAL preparados.\nContainerLayout, cache de texturas e ciclo de vida ainda incompletos.");
 #else
   debugPrintf("[bully] guest execution not enabled\n");
 #endif

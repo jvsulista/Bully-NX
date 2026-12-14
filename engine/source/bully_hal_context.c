@@ -1,0 +1,33 @@
+/* Implement the activity/context/version subphase of ActivityWrapper.
+ * The original setActivity also builds ContainerLayout and TextureAtlasCache.
+ * Do not mark those complete here or start main before they are ready. */
+#include "bully_hal_context.h"
+#include "bully_hal_prefs.h"
+#include "bully_app_info.h"
+#include "rt_window.h"
+#include "util.h"
+#include <string.h>
+#define HAL "com/rockstargames/hal/ActivityWrapper"
+static JObj *activity,*context;
+int bully_hal_context_prepare(JObj *a){
+ if(activity||!a||!jni_is(a,"android/app/Activity"))return -1;
+ JMethod *get=jni_method(jni_class("android/app/Activity"),"getApplicationContext","()Landroid/content/Context;",0);
+ JObj *c=jni_call(a,get,NULL).l;
+ if(!c||!jni_is(c,"android/content/Context")){jni_release(c);return -2;}
+ if(bully_hal_prefs_init(a)){jni_release(c);return -3;}
+ activity=jni_retain(a);context=c;
+ debugPrintf("[hal-context] actual activity and application context available; local prefs loaded\n");
+ log_flush_ring();return 0;
+}
+jvalue bully_j_hal_context(JObj *o,const jvalue *a,const JMethod *m){
+ (void)o;(void)a;const char *n=m->name;
+ if(!strcmp(n,"getInstance"))return jv_l(jni_singleton(HAL));
+ if(!activity||!context){jni_throw("java/lang/IllegalStateException","HAL activity context unavailable");return jv_none();}
+ if(!strcmp(n,"getActivity"))return jv_l(jni_retain(activity));
+ if(!strcmp(n,"getApplicationContext"))return jv_l(jni_retain(context));
+ if(!strcmp(n,"getVersion")){
+  BullyManifest meta;if(bully_read_manifest(&meta)){jni_throw("java/io/IOException","APK version unavailable");return jv_l(NULL);}
+  return jv_l(jni_str(meta.version));
+ }
+ return jv_none();
+}
