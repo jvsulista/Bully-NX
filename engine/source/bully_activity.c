@@ -1,4 +1,5 @@
 #include "bully_activity.h"
+#include "bully_activity_gl.h"
 #include "bully_assets.h"
 #include "jni.h"
 #include "dcr_path.h"
@@ -84,6 +85,8 @@ int bully_activity_assets_start(so_module *game){
  if(compare_native_asset(game,"assetfile.txt"))return -8;
  if(compare_native_asset(game,"xml/app_data.xml"))return -9;
  debugPrintf("[activity] APK asset bridge verified through original game functions\n");log_flush_ring();
+ if(bully_activity_prepare_view(g_activity))return -10;
+ debugPrintf("[activity] prepared deferred game view and holder\n");log_flush_ring();
  /* Inspect the next original systemInit native registration. Do not call a
   * guessed address or fake the remaining onCreate/services/preload results. */
  void *next=bully_jni_native_sig("com/nvidia/devtech/NvEventQueueActivity","init","(Z)Z");

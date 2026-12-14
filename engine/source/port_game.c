@@ -141,7 +141,7 @@ static int verify_obbs(void) {
   return 0;
 }
 int port_load(const char *apk) {
-  debugPrintf("[bully] V0.109: validating APK native library inventory\n");log_flush_ring();
+  debugPrintf("[bully] V0.111: validating APK native library inventory\n");log_flush_ring();
   if(verify_apk(apk)) fatal_error("APK incompativel com esta versao do port.");
   if(verify_obbs()) fatal_error("Falha na verificacao dos OBBs.");
   debugPrintf("[bully] both OBBs verified; extracting APK libraries and classes\n");log_flush_ring();

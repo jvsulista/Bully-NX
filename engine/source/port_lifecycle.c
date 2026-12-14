@@ -6,6 +6,7 @@
 #include "bully_app_info.h"
 #include "bully_display.h"
 #include "bully_java_egl.h"
+#include "bully_activity_gl.h"
 #include <unistd.h>
 #include "rt_cfg.h"
 #include "watchdog.h"
@@ -90,6 +91,19 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"com/nvidia/devtech/NvEventQueueActivity","InitEGLAndGLES2","(I)Z",bully_j_activity_gl},
+  {"com/nvidia/devtech/NvEventQueueActivity","initEGL","(II)Z",bully_j_activity_gl},
+  {"com/nvidia/devtech/NvEventQueueActivity","createEGLSurface","(Landroid/view/SurfaceHolder;)Z",bully_j_activity_gl},
+  {"com/nvidia/devtech/NvEventQueueActivity","makeCurrent","()Z",bully_j_activity_gl},
+  {"com/nvidia/devtech/NvEventQueueActivity","unMakeCurrent","()Z",bully_j_activity_gl},
+  {"com/nvidia/devtech/NvEventQueueActivity","swapBuffers","()Z",bully_j_activity_gl},
+  {"com/nvidia/devtech/NvEventQueueActivity","getSurfaceWidth","()I",bully_j_activity_gl},
+  {"com/nvidia/devtech/NvEventQueueActivity","getSurfaceHeight","()I",bully_j_activity_gl},
+  {"com/nvidia/devtech/NvEventQueueActivity","GetDepthBits","()I",bully_j_activity_gl},
+  {"com/nvidia/devtech/NvEventQueueActivity","destroyEGLSurface","()V",bully_j_activity_gl},
+  {"com/nvidia/devtech/NvEventQueueActivity","cleanupEGL","()V",bully_j_activity_gl},
+  {"android/app/Activity","setContentView","(Landroid/view/View;)V",bully_j_content_view},
+  {"android/view/SurfaceView","getHolder","()Landroid/view/SurfaceHolder;",bully_j_surface_holder},
   {"javax/microedition/khronos/egl/EGL10","eglChooseConfig","(Ljavax/microedition/khronos/egl/EGLDisplay;[I[Ljavax/microedition/khronos/egl/EGLConfig;I[I)Z",bully_j_egl},
   {"javax/microedition/khronos/egl/EGL10","eglCreateContext","(Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLConfig;Ljavax/microedition/khronos/egl/EGLContext;[I)Ljavax/microedition/khronos/egl/EGLContext;",bully_j_egl},
   {"javax/microedition/khronos/egl/EGL10","eglCreateWindowSurface","(Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLConfig;Ljava/lang/Object;[I)Ljavax/microedition/khronos/egl/EGLSurface;",bully_j_egl},
@@ -169,6 +183,8 @@ const JFieldDef jni_field_defs[]={
   {0}
 };
 const char *const jni_class_supers[][2]={
+  {"com/nvidia/devtech/NvEventQueueActivity$gSurfaceView","android/view/SurfaceView"},
+  {"android/view/SurfaceView","android/view/View"},
   {"javax/microedition/khronos/egl/EGL10","javax/microedition/khronos/egl/EGL"},
   {"javax/microedition/khronos/opengles/GL11","javax/microedition/khronos/opengles/GL10"},
   {"javax/microedition/khronos/opengles/GL10","javax/microedition/khronos/opengles/GL"},
