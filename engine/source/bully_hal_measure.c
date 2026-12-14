@@ -4,6 +4,7 @@
  * No shaping, bidi, Android TextView padding or pixel-identical metrics yet.
  * stb_truetype is restricted to the inspected local asset sizes and CRCs. */
 #include "bully_hal_measure.h"
+#include "bully_hal_render.h"
 #include "bully_assets.h"
 #include "dcr_path.h"
 #include "util.h"
@@ -86,4 +87,35 @@ int bully_hal_measure(JObj *o,int wrap,int *w,int *h){
  *w=wrap?(int)ceilf(limit):(int)ceilf(fminf(maximum,1000000));
  *h=(int)ceilf(fminf(lines*lineh,1000000));
  return 0;
+}
+
+/* Draw actual font glyphs; input fields never expose a stored password. */
+void bully_hal_draw_text(JObj *o,float x,float y,float w,float h,float opacity){
+ JObj *text=jni_get_field(o,"text").l,*file=jni_get_field(o,"fontFile").l;
+ const char *str=jni_utf(text);
+ if(!*str)str=jni_utf(jni_get_field(o,"watermark").l);
+ if(!*str)return;
+ unsigned idx=4;const char *name=jni_utf(file);
+ for(unsigned i=0;i<NFONTS;i++)if(!strcmp(name,fonts[i].name)){idx=i;break;}
+ stbtt_fontinfo *f=font(idx);if(!f&&idx!=4)f=font(4);if(!f)return;
+ float size=jni_get_field(o,"sizeFromHal").f;if(!isfinite(size)||size<=0)size=14;
+ size=fminf(size,128);float scale=stbtt_ScaleForMappingEmToPixels(f,size);
+ int asc,desc,gap;stbtt_GetFontVMetrics(f,&asc,&desc,&gap);
+ float lineh=fmaxf(1,(asc-desc+gap)*scale),base=y+asc*scale,pen=x;
+ unsigned color=(unsigned)jni_get_field(o,"textColour").i,last=0;
+ int password=jni_get_field(o,"passwordInput").i&&text&&*jni_utf(text);
+ const unsigned char *p=(const unsigned char*)str;
+ for(unsigned count=0;*p&&count<2048;count++){
+  unsigned cp=next_cp(&p);if(password)cp='*';
+  if(cp=='\r')continue;
+  if(cp=='\n'){pen=x;base+=lineh;last=0;continue;}
+  int adv,lsb;stbtt_GetCodepointHMetrics(f,(int)cp,&adv,&lsb);
+  float k=last?stbtt_GetCodepointKernAdvance(f,(int)last,(int)cp)*scale:0;
+  if(pen>x&&pen+k+adv*scale>x+w){pen=x;base+=lineh;k=0;}
+  if(base-asc*scale>=y+h)break;
+  pen+=k;
+  int gw,gh,gx,gy;unsigned char *bitmap=stbtt_GetCodepointBitmap(f,scale,scale,(int)cp,&gw,&gh,&gx,&gy);
+  if(bitmap){bully_hal_render_glyph(bitmap,gw,gh,pen+gx,base+gy,color,opacity);stbtt_FreeBitmap(bitmap,NULL);}
+  pen+=adv*scale;last=cp;
+ }
 }

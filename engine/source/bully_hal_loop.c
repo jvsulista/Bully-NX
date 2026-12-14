@@ -5,6 +5,7 @@
 #include "bully_hal_loop.h"
 #include "bully_hal_tasks.h"
 #include "bully_hal_http.h"
+#include "bully_hal_render.h"
 #include "dcr_time.h"
 #include "rt_applet.h"
 #include "util.h"
@@ -74,9 +75,11 @@ int bully_hal_loop_run(void){
  while(!rt_exit_requested()&&appletMainLoop()){
   rt_applet_poll();
   if(!rt_focused()){svcSleepThread(50000000ll);continue;}
+  if(bully_hal_render_frame())return -6;
   uint64_t now=dcr_monotonic_ns();
   mutexLock(&lock);int due=pending&&now>=deadline;if(due)pending=0;mutexUnlock(&lock);
   if(due){
+   if(!delivered){debugPrintf("[hal-loop] entering first native update\n");log_flush_ring();}
    ((void(*)(void*,JObj*))callback)(g_jni_env,receiver);
    if(bully_jni_exception_pending()){jni_exception_report("HAL.runUpdateCallback");log_flush_ring();return -3;}
    if(++delivered==1||delivered%300==0){debugPrintf("[hal-loop] actual native callbacks delivered=%u\n",delivered);log_flush_ring();}
@@ -85,11 +88,13 @@ int bully_hal_loop_run(void){
    int32_t id=0;
    mutexLock(&lock);int got=threads_running?bully_hal_tasks_pop(&tasks,dcr_monotonic_ns(),&id):0;mutexUnlock(&lock);
    if(got!=1)break;
+   debugPrintf("[hal-loop] entering native runnable id=%d\n",id);log_flush_ring();
    ((void(*)(void*,JObj*,jint))runnable)(g_jni_env,runnable_class,id);
+   debugPrintf("[hal-loop] returned native runnable id=%d\n",id);log_flush_ring();
    if(bully_jni_exception_pending()){jni_exception_report("andThread.runNativeRunnable");log_flush_ring();return -4;}
   }
   if(bully_hal_http_poll())return -5;
   svcSleepThread(1000000ll);
  }
- rt_applet_stop();log_flush_ring();return 0;
+ bully_hal_render_stop();rt_applet_stop();log_flush_ring();return 0;
 }

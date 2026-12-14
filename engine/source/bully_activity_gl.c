@@ -2,6 +2,7 @@
  * Uses the actual EGL10 bridge, one Switch window, and real driver results.
  * No initialization/authorization result is synthesized. */
 #include "bully_activity_gl.h"
+#include "bully_hal_render.h"
 #include "rt_window.h"
 #include "util.h"
 #include <EGL/egl.h>
@@ -68,6 +69,7 @@ jvalue bully_j_content_view(JObj *o,const jvalue *a,const JMethod *m){
  if(!h){jni_throw("java/lang/IllegalStateException","Missing SurfaceHolder");return jv_none();}
  /* Association only: no synthetic surfaceCreated, native init or resume.
   * Those are separate steps in the original lifecycle. */
+ bully_hal_render_stop();
  num(h,"bullyHostWindow",1);obj(o,"cachedSurfaceHolder",h);
  int w,hgt;dcr_window_size(&w,&hgt);
  num(o,"surfaceWidth",w);num(o,"surfaceHeight",hgt);

@@ -5,6 +5,8 @@
 #include "bully_assets.h"
 #include "bully_hal_atlas.h"
 #include "bully_hal_measure.h"
+#include "bully_hal_render.h"
+#include <switch.h>
 #include "dcr_path.h"
 #include "util.h"
 #include <math.h>
@@ -19,6 +21,8 @@
 typedef struct {JObj *parent;JObj *children[MAX_CHILDREN];unsigned count;} ViewTree;
 static JObj *root;
 static unsigned created;
+static Mutex view_lock;
+static int dirty;
 static ViewTree *tree(JObj *v){return v&&jni_is(v,VIEW)?v->p:NULL;}
 static void field_obj(JObj *o,const char *name,JObj *v){jni_set_field(o,name,jv_l(v),1);}
 static void field_int(JObj *o,const char *name,int v){jni_set_field(o,name,jv_i(v),0);}
@@ -49,25 +53,25 @@ static JObj *create(const char *cls,int handle){
  JObj *o=jni_new(cls);ViewTree *t=calloc(1,sizeof *t);
  if(!o||!t){free(t);jni_release(o);return NULL;}
  o->p=t;o->finalize=free_view;
- field_int(o,"handle",handle);field_float(o,"alpha",1.0f);
+ field_int(o,"handle",handle);field_float(o,"alpha",1.0f);field_int(o,"textColour",(int)0xff000000u);
  field_int(o,"userInteractionEnabled",1);field_int(o,"clippingChildren",1);
  if(++created==1||created%32==0){debugPrintf("[hal-view] original handles created=%u (last %s #%d)\n",created,cls,handle);log_flush_ring();}
  return o;
 }
 static int argb(const jvalue *a){
- return (int)(((uint32_t)a[3].i&255)<<24|((uint32_t)a[0].i&255)<<16|((uint32_t)a[1].i&255)<<8|((uint32_t)a[2].i&255));
+ return (int)(((uint32_t)a[0].i&255)<<24|((uint32_t)a[1].i&255)<<16|((uint32_t)a[2].i&255)<<8|((uint32_t)a[3].i&255));
 }
 static jvalue bad(JObj *o,const JMethod *m,const char *reason){
  debugPrintf("[hal-view] invalid %s.%s on %s: %s\n",m->cls->name,m->name,o?o->cls->name:"null",reason);log_flush_ring();
  jni_throw("java/lang/IllegalArgumentException","Invalid HAL view operation");return jv_none();
 }
-jvalue bully_j_hal_view(JObj *o,const jvalue *a,const JMethod *m){
+static jvalue view_call(JObj *o,const jvalue *a,const JMethod *m){
  const char *n=m->name;
  if(!strcmp(n,"createView"))return a?jv_l(create(m->cls->name,a[0].i)):bad(o,m,"invalid argument or state");
  if(!strcmp(n,"addViewToScreen")){
   JObj *v=a?a[0].l:NULL;if(!tree(v)){debugPrintf("[hal-view] addViewToScreen: invalid root (original catches)\n");log_flush_ring();return jv_none();}
   jni_retain(v);if(detach(v)){jni_release(v);return bad(o,m,"invalid argument or state");}
-  jni_release(root);root=v;return jv_none();
+  jni_release(root);root=v;debugPrintf("[hal-view] root attached handle=%d\n",jni_get_field(v,"handle").i);log_flush_ring();return jv_none();
  }
  ViewTree *t=tree(o);if(!t)return bad(o,m,"invalid argument or state");
  if(!strcmp(n,"addSubview")){
@@ -165,4 +169,47 @@ jvalue bully_j_hal_image(JObj *o,const jvalue *a,const JMethod *m){
  const char *keys[]={"x","y","packedWidth","packedHeight","offsetX","offsetY","width","height","flags"};
  for(i=0;i<9;i++)field_int(image,keys[i],a[i+2].i);
  return jv_l(image);
+}
+
+jvalue bully_j_hal_view(JObj *o,const jvalue *a,const JMethod *m){
+ mutexLock(&view_lock);
+ jvalue r=view_call(o,a,m);
+ if(m->ret=='V'||!strcmp(m->name,"createView"))dirty=1;
+ mutexUnlock(&view_lock);return r;
+}
+int bully_hal_views_dirty(void){
+ mutexLock(&view_lock);int r=root&&dirty;mutexUnlock(&view_lock);return r;
+}
+typedef struct {float x,y,w,h;} Clip;
+static Clip intersect(Clip a,Clip b){
+ float x=fmaxf(a.x,b.x),y=fmaxf(a.y,b.y),r=fminf(a.x+a.w,b.x+b.w),bottom=fminf(a.y+a.h,b.y+b.h);
+ return (Clip){x,y,fmaxf(0,r-x),fmaxf(0,bottom-y)};
+}
+static float vf(JObj *o,const char *n){return jni_get_field(o,n).f;}
+static int draw_view(JObj *o,float px,float py,Clip clip,float parent_alpha,int depth,int *remaining){
+ ViewTree *t=tree(o);
+ if(!t||depth>64||*remaining<=0)return 0;
+ --*remaining;
+ float x=px+vf(o,"originX"),y=py+vf(o,"originY"),w=vf(o,"width"),h=vf(o,"height"),alpha=parent_alpha*vf(o,"alpha");
+ if(depth==0&&(w<=0||h<=0)){w=clip.w;h=clip.h;}
+ if(!isfinite(x+y+w+h+alpha)||w<=0||h<=0||alpha<=0)return 0;
+ Clip bounds={x,y,w,h},inside=intersect(clip,bounds);
+ if(inside.w<=0||inside.h<=0)return 0;
+ bully_hal_render_clip((int)inside.x,(int)inside.y,(int)ceilf(inside.w),(int)ceilf(inside.h));
+ unsigned bg=(unsigned)jni_get_field(o,"backgroundColour").i;
+ if(bg>>24)bully_hal_render_rect(x,y,w,h,bg,alpha);
+ JObj *image=jni_get_field(o,"backgroundImage").l;
+ if(!image)image=jni_get_field(o,"normalImage").l;
+ if(image)bully_hal_render_image(image,x,y,w,h,alpha);
+ image=jni_get_field(o,"image").l;if(image)bully_hal_render_image(image,x,y,w,h,alpha);
+ if(jni_is(o,HAL "andLabel"))bully_hal_draw_text(o,x,y,w,h,alpha);
+ Clip childclip=jni_get_field(o,"clippingChildren").i?inside:clip;
+ int count=1;
+ for(unsigned i=0;i<t->count;i++)count+=draw_view(t->children[i],x,y,childclip,alpha,depth+1,remaining);
+ return count;
+}
+int bully_hal_views_draw(int width,int height){
+ mutexLock(&view_lock);int limit=1024;
+ int n=root?draw_view(root,0,0,(Clip){0,0,(float)width,(float)height},1,0,&limit):0;
+ dirty=0;mutexUnlock(&view_lock);return n;
 }

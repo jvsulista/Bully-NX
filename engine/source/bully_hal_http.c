@@ -58,6 +58,7 @@ int bully_hal_http_poll(void){
   jni_set_field(owner,"id",jv_i(id),0);
   debugPrintf("[hal-http] reporting unavailable transport for request %d via original onError(-1)\n",id);log_flush_ring();
   ((void(*)(void*,JObj*,jint,jint))on_error)(g_jni_env,owner,id,-1);
+  debugPrintf("[hal-http] original onError returned for request %d\n",id);log_flush_ring();
   if(bully_jni_exception_pending()){jni_exception_report("andHttp.onError");log_flush_ring();return -2;}
  }
  return 0;
