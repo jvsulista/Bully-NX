@@ -10,6 +10,7 @@
 #include "bully_stage.h"
 #include "bully_elf_guard.h"
 #include "bully_obb.h"
+#include "bully_init_guard.h"
 #include "rt_boot.h"
 
 typedef struct {
@@ -60,6 +61,12 @@ static int verify_local(const char *path,const BullyModule *m) {
   int rc=bytes?bully_stage_verify(bytes,n,&span,&loads):-1;
   unsigned relocs=0;
   if(!rc) rc=bully_elf_guard(bytes,n,&relocs);
+  BullyInitInfo init={0};
+  if(!rc){
+    rc=bully_init_guard(bytes,n,&init);
+    debugPrintf("[bully] %s: dynamic constructors=%u; section constructors=%u; check=%d\n",m->name,init.dynamic_count,init.section_count,rc);
+    if(rc==1) debugPrintf("[bully] refusing section-based initialization: PT_DYNAMIC and .init_array disagree\n");
+  }
   free(bytes);
   if(rc) return rc;
   debugPrintf("[bully] %s: %u segments, %lu bytes, %u validated relocation records\n",m->name,loads,(unsigned long)span,relocs);
