@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 #include "dcr_setup.h"
 #include "jni.h"
+#include "bully_assets.h"
 
 #define ROOT "sdmc:/switch/Bully-NX/"
 static FILE *report;
@@ -59,7 +60,7 @@ int main(void) {
   consoleInit(NULL);
   mkdir(ROOT,0777);
   report=fopen(ROOT "diagnostic.log","w");
-  SAY("Bully-NX V0.30 diagnostic\nARM32 pointers: %u bits\n",(unsigned)(sizeof(void*)*8));
+  SAY("Bully-NX V0.50 diagnostic\nARM32 pointers: %u bits\n",(unsigned)(sizeof(void*)*8));
   probe_apk();
   probe_obb(ROOT "main.11.com.rockstargames.bully.obb",1783419053ull);
   probe_obb(ROOT "patch.11.com.rockstargames.bully.obb",1163184843ull);
@@ -68,6 +69,11 @@ int main(void) {
   int ok=s && !strcmp(jni_utf(s),"Bully-NX");
   if (s) jni_release(s);
   SAY("JNI string roundtrip: %s\n",ok?"PASS":"FAIL");
+  void *asset=bully_asset_open_apk(ROOT "game.apk","xml/app_data.xml",0);
+  unsigned char b[16];
+  int aok=asset && b_AAsset_getLength(asset)>0 && b_AAsset_read(asset,b,sizeof b)==sizeof b && b_AAsset_seek(asset,0,SEEK_SET)==0;
+  if (asset) b_AAsset_close(asset);
+  SAY("APK AssetManager read/seek: %s\n",aok?"PASS":"FAIL (missing APK or invalid asset)");
   SAY("No game code executed. OBB CRC not checked here.\n");
   SAY("Press A to test input; PLUS to exit.\n");
   padConfigureInput(1,HidNpadStyleSet_NpadStandard);
