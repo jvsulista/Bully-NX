@@ -21,7 +21,8 @@ jobs:
       - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source -c engine/source/bully_wrapper.c -o /tmp/bully_wrapper.o
       - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_stream_range.c engine/source/bully_stream_range.c -o /tmp/test_stream_range && /tmp/test_stream_range
       - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_path_rules.c engine/source/bully_path_rules.c -o /tmp/test_path_rules && /tmp/test_path_rules
-      - run: python3 -m py_compile tools/prepare-port-io.py
+      - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_jni_registry.c engine/source/bully_jni_registry.c -o /tmp/test_jni_registry && /tmp/test_jni_registry
+      - run: python3 -m py_compile tools/prepare-port-io.py tools/prepare-port-jni.py
       - run: bash -n tools/build-game.sh && bash -n tools/check-game-objects.sh
   engine-audit:
     runs-on: ubuntu-24.04

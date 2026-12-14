@@ -13,6 +13,7 @@
 #include "bully_init_guard.h"
 #include "bully_dependencies.h"
 #include "bully_wrapper.h"
+#include "bully_hal_entry.h"
 #include "rt_boot.h"
 
 typedef struct {
@@ -148,8 +149,7 @@ int port_load(const char *apk) {
   }
   debugPrintf("[bully] relocated delegated constructor targets validated\n");
   /* Guest code remains disabled until real plugin memory patch handling and JNI lifecycle are available. */
-  if(!so_try_find_addr_rx(game,"JNI_OnLoad") ||
-     !so_try_find_addr_rx(game,"Java_com_rockstargames_hal_ActivityWrapper_main")) return -1;
+  if(!so_try_find_addr_rx(game,"JNI_OnLoad") || bully_hal_preflight(game)) return -1;
 #endif
   debugPrintf("[bully] guest lifecycle not ready; execution disabled\n");
   return -1;
