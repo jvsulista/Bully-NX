@@ -7,6 +7,7 @@
 #include "bully_display.h"
 #include "bully_java_egl.h"
 #include "bully_activity_gl.h"
+#include "bully_activity_storage.h"
 #include <unistd.h>
 #include "rt_cfg.h"
 #include "watchdog.h"
@@ -91,6 +92,9 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"com/wardrumstudios/utils/WarMedia","FileGetArchiveName","(I)Ljava/lang/String;",bully_j_archive_name},
+  {"com/wardrumstudios/utils/WarMedia","GetGameBaseDirectory","()Ljava/lang/String;",bully_j_game_base_dir},
+  {"com/wardrumstudios/utils/WarMedia","GetPackageName","(Ljava/lang/String;)Ljava/lang/String;",bully_j_get_package_name},
   {"com/nvidia/devtech/NvEventQueueActivity","InitEGLAndGLES2","(I)Z",bully_j_activity_gl},
   {"com/nvidia/devtech/NvEventQueueActivity","initEGL","(II)Z",bully_j_activity_gl},
   {"com/nvidia/devtech/NvEventQueueActivity","createEGLSurface","(Landroid/view/SurfaceHolder;)Z",bully_j_activity_gl},

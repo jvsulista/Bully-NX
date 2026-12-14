@@ -1,5 +1,6 @@
 #include "bully_activity.h"
 #include "bully_activity_gl.h"
+#include "bully_activity_storage.h"
 #include "bully_assets.h"
 #include "jni.h"
 #include "dcr_path.h"
@@ -76,6 +77,7 @@ int bully_activity_assets_start(so_module *game){
  if(!idx){jni_release(manager);jni_release(act);return -6;}
  int32_t count=b_AAsset_getLength(idx);b_AAsset_close(idx);
  if(count<=0||count>1024*1024){jni_release(manager);jni_release(act);return -6;}
+ if(bully_activity_storage_prepare(act)){jni_release(manager);jni_release(act);return -11;}
  g_activity=act;
  debugPrintf("[activity] calling original jniNvAPKInit; assetfile.txt %d bytes; display %dx%d\n",count,w,h);log_flush_ring();
  ((void(*)(void*,JObj*,JObj*))entry)(g_jni_env,act,manager);
