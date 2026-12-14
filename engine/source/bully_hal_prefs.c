@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <errno.h>
 static Mutex lock;
 static BpStore committed,staged;
 static int ready;
@@ -38,8 +39,14 @@ jvalue bully_j_hal_prefs(JObj *o,const jvalue *a,const JMethod *m){
  jvalue result=jv_none();const char *error=NULL;
  if(!ready){error="Preferences not initialized";goto done;}
  if(!strcmp(n,"Save")){
-  if(bp_save(&staged,path))error="Unable to commit preferences";
-  else committed=staged;
+  if(bp_save(&staged,path)){
+   int e=errno;
+   debugPrintf("[hal-prefs] commit failed errno=%d (%s)\n",e,strerror(e));log_flush_ring();
+   error="Unable to commit preferences";
+  }else{
+   committed=staged;
+   debugPrintf("[hal-prefs] actual SD commit complete entries=%u\n",committed.count);log_flush_ring();
+  }
   goto done;
  }
  if(!a||!a[0].l||!jni_is(a[0].l,"java/lang/String")){error="Invalid preference key";goto done;}
