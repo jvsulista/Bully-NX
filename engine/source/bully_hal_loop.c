@@ -4,6 +4,7 @@
  * the 3D game's frame limiter or a replacement for its render thread. */
 #include "bully_hal_loop.h"
 #include "bully_hal_tasks.h"
+#include "bully_hal_http.h"
 #include "dcr_time.h"
 #include "rt_applet.h"
 #include "util.h"
@@ -44,6 +45,7 @@ int bully_hal_loop_prepare(so_module *game,JObj *wrapper){
  if(!executable)return -3;
  JClass *klass=jni_class("com/rockstargames/hal/andThread");
  if(!klass||!klass->obj)return -3;
+ if(bully_hal_http_prepare(game))return -4;
  mutexLock(&lock);receiver=jni_retain(wrapper);callback=a;runnable=f;runnable_class=klass->obj;prepared=1;mutexUnlock(&lock);return 0;
 }
 jvalue bully_j_hal_schedule(JObj *o,const jvalue *a,const JMethod *m){
@@ -86,6 +88,7 @@ int bully_hal_loop_run(void){
    ((void(*)(void*,JObj*,jint))runnable)(g_jni_env,runnable_class,id);
    if(bully_jni_exception_pending()){jni_exception_report("andThread.runNativeRunnable");log_flush_ring();return -4;}
   }
+  if(bully_hal_http_poll())return -5;
   svcSleepThread(1000000ll);
  }
  rt_applet_stop();log_flush_ring();return 0;

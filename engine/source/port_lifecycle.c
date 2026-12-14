@@ -13,6 +13,8 @@
 #include "bully_hal_context.h"
 #include "bully_hal_loop.h"
 #include "bully_hal_file.h"
+#include "bully_hal_views.h"
+#include "bully_hal_http.h"
 #include "bully_hal_atlas.h"
 #include "bully_hal_layout.h"
 #include "bully_gamepad.h"
@@ -101,6 +103,47 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"com/rockstargames/hal/andView","createView","(I)Lcom/rockstargames/hal/andView;",bully_j_hal_view},
+  {"com/rockstargames/hal/andScreen","createView","(I)Lcom/rockstargames/hal/andScreen;",bully_j_hal_view},
+  {"com/rockstargames/hal/andScrollView","createView","(I)Lcom/rockstargames/hal/andScrollView;",bully_j_hal_view},
+  {"com/rockstargames/hal/andImageView","createView","(I)Lcom/rockstargames/hal/andImageView;",bully_j_hal_view},
+  {"com/rockstargames/hal/andLabel","createView","(I)Lcom/rockstargames/hal/andLabel;",bully_j_hal_view},
+  {"com/rockstargames/hal/andTextInput","createView","(I)Lcom/rockstargames/hal/andTextInput;",bully_j_hal_view},
+  {"com/rockstargames/hal/andButton","createView","(I)Lcom/rockstargames/hal/andButton;",bully_j_hal_view},
+  {"com/rockstargames/hal/andDropDownList","createView","(I)Lcom/rockstargames/hal/andDropDownList;",bully_j_hal_view},
+  {"com/rockstargames/hal/andSpinner","createView","(I)Lcom/rockstargames/hal/andSpinner;",bully_j_hal_view},
+  {"com/rockstargames/hal/andViewManager","addViewToScreen","(Lcom/rockstargames/hal/andView;)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andView","setBounds","(FFFFFF)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andView","setBackgroundColour","(IIII)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andView","addSubview","(Lcom/rockstargames/hal/andView;)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andView","removeFromSuperview","()V",bully_j_hal_view},
+  {"com/rockstargames/hal/andView","removeAllSubviews","()V",bully_j_hal_view},
+  {"com/rockstargames/hal/andView","setAlpha","(F)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andView","clipChildren","(Z)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andView","setUserInteractionEnabled","(Z)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andScreen","createLoadingScreen","(Ljava/lang/String;)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andScreen","showLoadingGrid","(Z)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andScrollView","setHorizontal","(ZZ)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andImageView","setImage","(Lcom/rockstargames/hal/andImage;)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andLabel","setText","(Ljava/lang/String;)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andLabel","setTextColour","(IIII)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andLabel","setTextSize","(F)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andLabel","setAutoResize","(I)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andLabel","setTextAlignment","(I)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andLabel","setFont","(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andTextInput","setWatermarkText","(Ljava/lang/String;)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andTextInput","setBackgroundImage","(Lcom/rockstargames/hal/andImage;)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andTextInput","setEmail","(Z)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andTextInput","setPassword","(Z)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andTextInput","setMaxLength","(I)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andTextInput","setNumberInput","()V",bully_j_hal_view},
+  {"com/rockstargames/hal/andTextInput","setNextFocusView","(Lcom/rockstargames/hal/andView;)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andButton","setBackgroundImages","(Lcom/rockstargames/hal/andImage;Lcom/rockstargames/hal/andImage;)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andImage","unpackImage","(Ljava/lang/String;Ljava/lang/String;IIIIIIIII)Lcom/rockstargames/hal/andImage;",bully_j_hal_image},
+  {"com/rockstargames/hal/andHttp","GET","(ILjava/lang/String;Ljava/lang/String;)V",bully_j_hal_http},
+  {"com/rockstargames/hal/andHttp","HEAD","(ILjava/lang/String;)V",bully_j_hal_http},
+  {"com/rockstargames/hal/andHttp","POST","(ILjava/lang/String;Ljava/lang/String;[B)V",bully_j_hal_http},
+  {"com/rockstargames/hal/andHttp","cancelConnection","(I)V",bully_j_hal_http},
   {"com/rockstargames/hal/andFile","getFile","(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)[B",bully_j_hal_get_file},
   {"com/rockstargames/hal/andThread","runOnMainThread","(II)V",bully_j_hal_thread},
   {"com/rockstargames/hal/andThread","setRunning","(Z)V",bully_j_hal_thread},
@@ -321,6 +364,14 @@ const JFieldDef jni_field_defs[]={
   {0}
 };
 const char *const jni_class_supers[][2]={
+  {"com/rockstargames/hal/andScreen","com/rockstargames/hal/andView"},
+  {"com/rockstargames/hal/andScrollView","com/rockstargames/hal/andView"},
+  {"com/rockstargames/hal/andImageView","com/rockstargames/hal/andView"},
+  {"com/rockstargames/hal/andLabel","com/rockstargames/hal/andView"},
+  {"com/rockstargames/hal/andTextInput","com/rockstargames/hal/andLabel"},
+  {"com/rockstargames/hal/andButton","com/rockstargames/hal/andLabel"},
+  {"com/rockstargames/hal/andDropDownList","com/rockstargames/hal/andView"},
+  {"com/rockstargames/hal/andSpinner","com/rockstargames/hal/andView"},
   {"com/rockstargames/hal/ContainerLayout","android/widget/AbsoluteLayout"},
   {"android/widget/AbsoluteLayout","android/view/ViewGroup"},
   {"android/view/ViewGroup","android/view/View"},

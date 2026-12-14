@@ -1,0 +1,145 @@
+/* Retained HAL view tree. Actual original handles, hierarchy, layout,
+ * text, colours and packed-image metadata. The Android Canvas renderer and
+ * input routing are separate work; do not claim these objects are visible. */
+#include "bully_hal_views.h"
+#include "bully_assets.h"
+#include "bully_hal_atlas.h"
+#include "dcr_path.h"
+#include "util.h"
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#define HAL "com/rockstargames/hal/"
+#define VIEW HAL "andView"
+#define IMAGE HAL "andImage"
+#define MAX_CHILDREN 256
+typedef struct {JObj *parent;JObj *children[MAX_CHILDREN];unsigned count;} ViewTree;
+static JObj *root;
+static unsigned created;
+static ViewTree *tree(JObj *v){return v&&jni_is(v,VIEW)?v->p:NULL;}
+static void field_obj(JObj *o,const char *name,JObj *v){jni_set_field(o,name,jv_l(v),1);}
+static void field_int(JObj *o,const char *name,int v){jni_set_field(o,name,jv_i(v),0);}
+static void field_float(JObj *o,const char *name,float v){jni_set_field(o,name,jv_f(v),0);}
+static void free_view(JObj *o){
+ ViewTree *t=o->p;if(!t)return;
+ for(unsigned i=0;i<t->count;i++){ViewTree *c=tree(t->children[i]);if(c)c->parent=NULL;jni_release(t->children[i]);}
+ free(t);o->p=NULL;
+}
+static int detach(JObj *o){
+ ViewTree *t=tree(o);if(!t)return -1;
+ if(t->parent){
+  ViewTree *p=tree(t->parent);if(!p)return -1;
+  unsigned i=0;while(i<p->count&&p->children[i]!=o)i++;
+  if(i==p->count)return -1;
+  t->parent=NULL;memmove(p->children+i,p->children+i+1,(p->count-i-1)*sizeof p->children[0]);p->count--;jni_release(o);
+ }else if(root==o){root=NULL;jni_release(o);}
+ return 0;
+}
+static int add(JObj *o,JObj *child){
+ ViewTree *p=tree(o),*c=tree(child);if(!p||!c||p->count==MAX_CHILDREN)return -1;
+ for(JObj *v=o;v;){if(v==child)return -1;ViewTree *t=tree(v);v=t?t->parent:NULL;}
+ jni_retain(child);
+ if(detach(child)){jni_release(child);return -1;}
+ p->children[p->count++]=child;c->parent=o;return 0;
+}
+static JObj *create(const char *cls,int handle){
+ JObj *o=jni_new(cls);ViewTree *t=calloc(1,sizeof *t);
+ if(!o||!t){free(t);jni_release(o);return NULL;}
+ o->p=t;o->finalize=free_view;
+ field_int(o,"handle",handle);field_float(o,"alpha",1.0f);
+ field_int(o,"userInteractionEnabled",1);field_int(o,"clippingChildren",1);
+ if(++created==1||created%32==0){debugPrintf("[hal-view] original handles created=%u (last %s #%d)\n",created,cls,handle);log_flush_ring();}
+ return o;
+}
+static int argb(const jvalue *a){
+ return (int)(((uint32_t)a[3].i&255)<<24|((uint32_t)a[0].i&255)<<16|((uint32_t)a[1].i&255)<<8|((uint32_t)a[2].i&255));
+}
+static jvalue bad(void){jni_throw("java/lang/IllegalArgumentException","Invalid HAL view operation");return jv_none();}
+jvalue bully_j_hal_view(JObj *o,const jvalue *a,const JMethod *m){
+ const char *n=m->name;
+ if(!strcmp(n,"createView"))return a?jv_l(create(m->cls->name,a[0].i)):bad();
+ if(!strcmp(n,"addViewToScreen")){
+  JObj *v=a?a[0].l:NULL;if(!tree(v))return bad();
+  jni_retain(v);if(detach(v)){jni_release(v);return bad();}
+  jni_release(root);root=v;return jv_none();
+ }
+ ViewTree *t=tree(o);if(!t)return bad();
+ if(!strcmp(n,"addSubview"))return a&&!add(o,a[0].l)?jv_none():bad();
+ if(!strcmp(n,"removeFromSuperview"))return !detach(o)?jv_none():bad();
+ if(!strcmp(n,"removeAllSubviews")){
+  while(t->count){JObj *c=t->children[t->count-1];if(detach(c))return bad();}
+  return jv_none();
+ }
+ if(!strcmp(n,"setBounds")){
+  if(!a)return bad();
+  const char *keys[]={"originX","originY","width","height","paddingR","paddingB"};
+  for(int i=0;i<6;i++)if(!isfinite(a[i].f)||fabsf(a[i].f)>1000000)return bad();
+  for(int i=0;i<6;i++)field_float(o,keys[i],a[i].f);
+  return jv_none();
+ }
+ if(!strcmp(n,"setBackgroundColour")||!strcmp(n,"setTextColour")){
+  if(!a)return bad();
+  field_int(o,!strcmp(n,"setTextColour")?"textColour":"backgroundColour",argb(a));return jv_none();
+ }
+ if(!strcmp(n,"setAlpha")||!strcmp(n,"setTextSize")){
+  if(!a||!isfinite(a[0].f))return bad();
+  field_float(o,!strcmp(n,"setAlpha")?"alpha":"sizeFromHal",a[0].f);return jv_none();
+ }
+ if(!strcmp(n,"setFont")){
+  if(!a)return bad();
+  field_obj(o,"fontName",a[0].l);field_obj(o,"fontStyle",a[1].l);field_obj(o,"fontFile",a[2].l);return jv_none();
+ }
+ if(!strcmp(n,"setBackgroundImages")){
+  if(!a)return bad();
+  field_obj(o,"normalImage",a[0].l);field_obj(o,"pressedImage",a[1].l);return jv_none();
+ }
+ if(!strcmp(n,"setHorizontal")){
+  if(!a)return bad();
+  field_int(o,"horizontal",a[0].z);field_int(o,"scrollEnabled",a[1].z);return jv_none();
+ }
+ if(!strcmp(n,"setNumberInput")){field_int(o,"numberInput",1);return jv_none();}
+ /* Keep exact requested view state. No display, focus or text-entry
+  * completion is fabricated. Text measurement remains unimplemented. */
+ const struct {const char *method,*field;int type;} map[]={
+  {"setText","text",1},{"setImage","image",1},{"setBackgroundImage","backgroundImage",1},
+  {"setWatermarkText","watermark",1},{"setNextFocusView","nextFocusView",1},
+  {"createLoadingScreen","screenName",1},{"showLoadingGrid","loadingGrid",2},
+  {"setUserInteractionEnabled","userInteractionEnabled",2},{"clipChildren","clippingChildren",2},
+  {"setEmail","emailInput",2},{"setPassword","passwordInput",2},
+  {"setMaxLength","maxLength",0},{"setAutoResize","autoResize",0},{"setTextAlignment","textAlignment",0}
+ };
+ for(unsigned i=0;i<sizeof map/sizeof map[0];i++)if(!strcmp(n,map[i].method)){
+  if(!a)return bad();
+  if(map[i].type==1)field_obj(o,map[i].field,a[0].l);
+  else field_int(o,map[i].field,map[i].type==2?a[0].z:a[0].i);
+  return jv_none();
+ }
+ return bad();
+}
+jvalue bully_j_hal_image(JObj *o,const jvalue *a,const JMethod *m){
+ (void)o;(void)m;
+ /* DEX signature: atlas basename, image name, x,y,packedW,packedH,
+  * offsetX,offsetY,width,height,flags. Preserve metadata lazily, verify
+  * the actual atlas member exists, and share the existing decoder. */
+ if(!a||!a[0].l||!a[1].l||!jni_is(a[0].l,"java/lang/String")||!jni_is(a[1].l,"java/lang/String"))return bad();
+ const char *name=jni_utf(a[0].l);
+ if(!*name||strlen(name)>220||strchr(name,'/')||strchr(name,'\\')||strstr(name,".."))return bad();
+ char path[256];snprintf(path,sizeof path,"images/%s.png",name);
+ /* Verify ZIP member and CRC, not a fabricated bitmap. Cache the result
+  * per atlas name for this session; avoid decompressing it per sprite. */
+ static char verified[32][256];static unsigned num;
+ unsigned i=0;while(i<num&&strcmp(verified[i],path))i++;
+ if(i==num){
+  if(num>=32)return bad();
+  void *asset=bully_asset_open_apk(dcr_apk_path(),path,2);
+  if(!asset){debugPrintf("[hal-view] missing atlas %s\n",path);log_flush_ring();return jv_l(NULL);}
+  b_AAsset_close(asset);strcpy(verified[num++],path);
+ }
+ JObj *image=jni_new(IMAGE);if(!image)return jv_l(NULL);
+ field_obj(image,"atlasName",a[0].l);field_obj(image,"imageName",a[1].l);
+ const char *keys[]={"x","y","packedWidth","packedHeight","offsetX","offsetY","width","height","flags"};
+ for(i=0;i<9;i++)field_int(image,keys[i],a[i+2].i);
+ return jv_l(image);
+}

@@ -1,5 +1,2 @@
-# Bully-NX V0.120 — teste da entrada original HAL
-A V0.118 superou PreLoadGame no hardware. A V0.120 chama ActivityWrapper.main original e despacha os callbacks solicitados pela engine; não pula Social Club nem simula login. Esta é uma compilação de qualificação, não gameplay confirmada. A interface Android ainda está incompleta.
-Substitua somente /switch/Bully-NX/Bully-NX.nro e preserve APK/OBBs. Envie debug.log e debug.prev.log, especialmente [hal] entering ActivityWrapper.main, [hal] original ActivityWrapper.main returned, [hal-loop] e métodos JNI ausentes. Não confunda callbacks HAL com FPS de gameplay. Capa personalizada pendente.
-
-A V0.120 corrige a leitura de XML/JSON originais e a fila de callbacks. Procure [hal-file], [hal-context] local heap budget e eventuais métodos andScreen/andView ausentes. Ainda não é gameplay confirmada.
+# Bully-NX V0.121 — qualification of HAL view graph and HTTP error dispatch
+V0.120 reached the native event loop. V0.121 retains actual view handles and hierarchy and reports unavailable HTTP transport through the original error callback. The Android overlay renderer, text measurement, interaction and real HTTP/TLS transport are still incomplete. This is not a playable release. Preserve APK and OBB files, replace only NRO. Send logs for [hal-view], [hal-http], and any missing JNI calls. Do not enter credentials into an incomplete UI.
