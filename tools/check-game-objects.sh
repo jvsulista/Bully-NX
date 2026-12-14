@@ -6,6 +6,7 @@ root="$PWD"
 stage="$root/deps/game"
 mkdir -p "$stage"
 cp -R engine/. "$stage/"
+python3 tools/prepare-port-io.py "$root/deps/android32/source/bionic_io.c" "$stage/source/bionic_io.c"
 ln -sfn ../android32 "$stage/runtime"
 ln -sfn ../mesa32/prefix "$stage/portlibs32"
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then chmod -R a+rwX "$stage"; fi
@@ -16,4 +17,4 @@ export DCR_TOOLCHAIN_IMAGE="${TOOLCHAIN_IMAGE:-ghcr.io/vita2hos/devcontainer/vit
 PORT_DIR="$stage" bash "$root/deps/android32/tools/docker_build.sh" \
   PORT_CFLAGS=-DBULLY_ENABLE_RELOCATION_BRINGUP=1 \
   build/port_game.o build/port_lifecycle.o build/bully_assets.o \
-  build/bully_native.o build/bully_fenv.o build/bully_stage.o build/bully_elf_guard.o build/bully_process.o build/bully_obb.o
+  build/bully_native.o build/bully_fenv.o build/bully_stage.o build/bully_elf_guard.o build/bully_process.o build/bully_obb.o build/bully_mode.o build/bionic_io.o
