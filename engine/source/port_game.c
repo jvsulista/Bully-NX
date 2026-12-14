@@ -40,7 +40,7 @@ static const char *const libs[]={
   "libplugin_fastman92limitAdjuster_ANDROID_ARM32.so","libcleo.so"
 };
 const RtSetupPlan port_setup_plan={
-  .libs=libs,.nlibs=COUNT,.libs_p0=0,.libs_p1=850,.classes_p0=850,.classes_p1=1000
+  .libs=libs,.nlibs=COUNT,.libs_p0=600,.libs_p1=760,.classes_p0=760,.classes_p1=850
 };
 /* Extract the exact APK members into the Android native-library directory,
  * separate from saves and other user files. The loader enumerates it with opendir. */
@@ -58,7 +58,7 @@ int port_setup_lib_override(const char *lib,unsigned long crc,RtSetupCtx *ctx){
  native_path(path,sizeof path,lib);
  if(rt_file_size(path)==(long)modules[i].bytes&&rt_crc_of_file(path)==crc)return 1;
  int idx=mz_zip_reader_locate_file(ctx->apk,member,NULL,MZ_ZIP_FLAG_CASE_SENSITIVE);
- if(idx<0||rt_setup_extract_entry(ctx->apk,idx,path,"Extracting native libraries",(int)(i*850/COUNT),(int)((i+1)*850/COUNT))||
+ if(idx<0||rt_setup_extract_entry(ctx->apk,idx,path,"Extracting native libraries",600+(int)(i*160/COUNT),600+(int)((i+1)*160/COUNT))||
     rt_file_size(path)!=(long)modules[i].bytes||rt_crc_of_file(path)!=crc)
    fatal_error("Cannot extract verified native library %s",lib);
  return 1;
@@ -107,10 +107,10 @@ static int verify_local(const char *path,const BullyModule *m,uint32_t *deps) {
 typedef struct {const char *label;unsigned index;int last_bar,last_log;} ObbProgress;
 static void obb_progress(uint64_t done,uint64_t total,void *opaque){
  ObbProgress *p=opaque;
- int bar=total?(int)(done*500ull/total):0;
+ int bar=total?(int)(done*300ull/total):0;
  int percent=total?(int)(done*100ull/total):0;
  if(bar!=p->last_bar){
-  dcr_setup_progress(p->label,(int)(p->index*500)+bar);
+  dcr_setup_progress(p->label,(int)(p->index*300)+bar);
   p->last_bar=bar;
  }
  if(percent==100||percent>=p->last_log+5||p->last_log<0){
@@ -140,32 +140,39 @@ static int verify_obbs(void) {
   return 0;
 }
 int port_load(const char *apk) {
-  if(verify_apk(apk)) return -1;
-  if(verify_obbs()) return -1;
+  debugPrintf("[bully] V0.108: validating APK native library inventory\n");log_flush_ring();
+  if(verify_apk(apk)) fatal_error("APK incompativel com esta versao do port.");
+  if(verify_obbs()) fatal_error("Falha na verificacao dos OBBs.");
+  debugPrintf("[bully] both OBBs verified; extracting APK libraries and classes\n");log_flush_ring();
+  dcr_setup_progress("Preparando bibliotecas Android",600);
   dcr_setup_from_apk(apk);
+  debugPrintf("[bully] APK setup returned; validating native libraries\n");log_flush_ring();
   char paths[COUNT][256];
   uint32_t deps[COUNT]={0},startup_mask=0;
   unsigned order[COUNT];
   int blocked=0;
   for(unsigned i=0;i<COUNT;i++){
     native_path(paths[i],sizeof paths[i],modules[i].name);
+    debugPrintf("[bully] validating native library %u/%u: %s\n",i+1,(unsigned)COUNT,modules[i].name);log_flush_ring();
     int rc=verify_local(paths[i],&modules[i],&deps[i]);
-    if(rc<0){debugPrintf("[bully] module failed structural validation: %s (%d)\n",modules[i].name,rc);return -1;}
+    if(rc<0)fatal_error("Falha na validacao da biblioteca %s (%d)",modules[i].name,rc);
     if(rc)blocked=1;
   }
-  if(bully_dependency_order(deps,COUNT,2,order,&startup_mask))return -1;
+  if(bully_dependency_order(deps,COUNT,2,order,&startup_mask))fatal_error("Dependencias nativas invalidas");
   for(unsigned j=0;j<COUNT;j++){
     unsigned i=order[j];
     debugPrintf("[bully] native staging plan %u: %s (%s)\n",j+1,modules[i].name,(startup_mask&(1u<<i))?"DT_NEEDED startup closure":"outside startup closure");
   }
-  if(blocked)return -1;
+  if(blocked)fatal_error("Inicializadores nativos incompativeis");
   /* so_load uses section-based symbol metadata. A separate bounds/relocation
    * audit must pass before this phase may run. The build currently keeps
    * this gate closed, even if the import generator eventually passes. */
 #if defined(BULLY_ENABLE_RELOCATION_BRINGUP) && BULLY_ENABLE_RELOCATION_BRINGUP
   for(unsigned j=0;j<COUNT;j++){
     unsigned i=order[j];
-    if(so_load(&modules[i].image,paths[i],NULL,64u*1024u*1024u)!=0)return -1;
+    debugPrintf("[bully] staging %s\n",modules[i].name);log_flush_ring();
+    int rc=so_load(&modules[i].image,paths[i],NULL,64u*1024u*1024u);
+    if(rc)fatal_error("Falha ao carregar %s (%d)",modules[i].name,rc);
   }
   for(unsigned i=0;i<COUNT;i++)
     if(so_relocate(&modules[i].image)!=0) return -1;
@@ -178,7 +185,7 @@ int port_load(const char *apk) {
   for(unsigned i=0;i<COUNT;i++)
     missing+=so_resolve(&modules[i].image,dcr_imports,dcr_imports_count,0);
   debugPrintf("[bully] unresolved relocation sites: %d\n",missing);
-  if(missing) return -1;
+  if(missing) fatal_error("Funcoes nativas nao resolvidas: %d",missing);
   so_module *game=&modules[2].image;
   /* Existing JNI_OnLoad owns the array. Do not use section-based initialization for libBully.so. */
   game->init_on_dlopen=0;
@@ -201,10 +208,11 @@ int port_load(const char *apk) {
   }
   debugPrintf("[bully] relocated delegated constructor targets validated\n");
   /* Guest code remains disabled until real plugin memory patch handling and JNI lifecycle are available. */
-  if(!so_try_find_addr_rx(game,"JNI_OnLoad") || bully_hal_preflight(game)) return -1;
+  if(!so_try_find_addr_rx(game,"JNI_OnLoad") || bully_hal_preflight(game)) fatal_error("Entradas JNI da engine nao encontradas");
 #if defined(BULLY_ENABLE_NATIVE_STARTUP_TEST) && BULLY_ENABLE_NATIVE_STARTUP_TEST
   /* Runtime main now initializes guest scheduler and services before port_run. */
-  debugPrintf("[bully] validated staging complete; proceeding to runtime services\n");
+  dcr_setup_progress("Preparando servicos do Switch",950);
+  debugPrintf("[bully] validated staging complete; proceeding to runtime services\n");log_flush_ring();
   return 0;
 #endif
 #endif
@@ -221,9 +229,12 @@ void port_run(void) {
   debugPrintf("[bully] runtime services ready; virtual display %dx%d\n",w,h);
   so_module *boot[BULLY_MODULE_COUNT];
   for(unsigned i=0;i<COUNT;i++)boot[i]=&modules[i].image;
+  dcr_setup_progress("Inicializando engine nativa",970);
+  log_flush_ring();
   int rc=bully_native_boot(boot);
-  if(rc){debugPrintf("[bully] native startup failed: %d\n",rc);return;}
-  debugPrintf("[bully] original native startup returned; activity/PreLoadGame still required\n");
+  if(rc)fatal_error("Inicializacao nativa falhou (%d). Consulte debug.log.",rc);
+  debugPrintf("[bully] original native startup returned; activity/PreLoadGame still required\n");log_flush_ring();
+  fatal_error("Inicializacao nativa concluida.\nA atividade Android ainda nao esta implementada nesta versao de teste.");
 #else
   debugPrintf("[bully] guest execution not enabled\n");
 #endif
