@@ -14,6 +14,7 @@
 #include "bully_dependencies.h"
 #include "bully_wrapper.h"
 #include "bully_hal_entry.h"
+#include "bully_native_boot.h"
 #include "rt_boot.h"
 #include "error.h"
 
@@ -177,6 +178,12 @@ int port_load(const char *apk) {
   debugPrintf("[bully] relocated delegated constructor targets validated\n");
   /* Guest code remains disabled until real plugin memory patch handling and JNI lifecycle are available. */
   if(!so_try_find_addr_rx(game,"JNI_OnLoad") || bully_hal_preflight(game)) return -1;
+#if defined(BULLY_ENABLE_NATIVE_STARTUP_TEST) && BULLY_ENABLE_NATIVE_STARTUP_TEST
+  so_module *boot[BULLY_MODULE_COUNT];
+  for(unsigned i=0;i<COUNT;i++)boot[i]=&modules[i].image;
+  if(bully_native_boot(boot))return -1;
+  debugPrintf("[bully] native startup returned; Java activity setup still required\n");
+#endif
 #endif
   debugPrintf("[bully] guest lifecycle not ready; execution disabled\n");
   return -1;
