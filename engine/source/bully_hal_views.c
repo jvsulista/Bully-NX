@@ -4,6 +4,7 @@
 #include "bully_hal_views.h"
 #include "bully_assets.h"
 #include "bully_hal_atlas.h"
+#include "bully_hal_measure.h"
 #include "dcr_path.h"
 #include "util.h"
 #include <math.h>
@@ -56,47 +57,66 @@ static JObj *create(const char *cls,int handle){
 static int argb(const jvalue *a){
  return (int)(((uint32_t)a[3].i&255)<<24|((uint32_t)a[0].i&255)<<16|((uint32_t)a[1].i&255)<<8|((uint32_t)a[2].i&255));
 }
-static jvalue bad(void){jni_throw("java/lang/IllegalArgumentException","Invalid HAL view operation");return jv_none();}
+static jvalue bad(JObj *o,const JMethod *m,const char *reason){
+ debugPrintf("[hal-view] invalid %s.%s on %s: %s\n",m->cls->name,m->name,o?o->cls->name:"null",reason);log_flush_ring();
+ jni_throw("java/lang/IllegalArgumentException","Invalid HAL view operation");return jv_none();
+}
 jvalue bully_j_hal_view(JObj *o,const jvalue *a,const JMethod *m){
  const char *n=m->name;
- if(!strcmp(n,"createView"))return a?jv_l(create(m->cls->name,a[0].i)):bad();
+ if(!strcmp(n,"createView"))return a?jv_l(create(m->cls->name,a[0].i)):bad(o,m,"invalid argument or state");
  if(!strcmp(n,"addViewToScreen")){
-  JObj *v=a?a[0].l:NULL;if(!tree(v))return bad();
-  jni_retain(v);if(detach(v)){jni_release(v);return bad();}
+  JObj *v=a?a[0].l:NULL;if(!tree(v)){debugPrintf("[hal-view] addViewToScreen: invalid root (original catches)\n");log_flush_ring();return jv_none();}
+  jni_retain(v);if(detach(v)){jni_release(v);return bad(o,m,"invalid argument or state");}
   jni_release(root);root=v;return jv_none();
  }
- ViewTree *t=tree(o);if(!t)return bad();
- if(!strcmp(n,"addSubview"))return a&&!add(o,a[0].l)?jv_none():bad();
- if(!strcmp(n,"removeFromSuperview"))return !detach(o)?jv_none():bad();
+ ViewTree *t=tree(o);if(!t)return bad(o,m,"invalid argument or state");
+ if(!strcmp(n,"addSubview")){
+  if(!a||add(o,a[0].l)){debugPrintf("[hal-view] addSubview: original caught invalid child/parent for handle %d\n",jni_get_field(o,"handle").i);log_flush_ring();}
+  return jv_none();
+ }
+ if(!strcmp(n,"removeFromSuperview")){
+  if(!t->parent&&root!=o){debugPrintf("[hal-view] removeFromSuperview: no parent\n");return jv_none();}
+  return !detach(o)?jv_none():bad(o,m,"inconsistent parent");
+ }
  if(!strcmp(n,"removeAllSubviews")){
-  while(t->count){JObj *c=t->children[t->count-1];if(detach(c))return bad();}
+  while(t->count){JObj *c=t->children[t->count-1];if(detach(c))return bad(o,m,"invalid argument or state");}
   return jv_none();
  }
  if(!strcmp(n,"setBounds")){
-  if(!a)return bad();
+  if(!a)return bad(o,m,"invalid argument or state");
   const char *keys[]={"originX","originY","width","height","paddingR","paddingB"};
-  for(int i=0;i<6;i++)if(!isfinite(a[i].f)||fabsf(a[i].f)>1000000)return bad();
-  for(int i=0;i<6;i++)field_float(o,keys[i],a[i].f);
+  for(int i=0;i<6;i++)if(!isfinite(a[i].f)||fabsf(a[i].f)>1000000)return bad(o,m,"invalid argument or state");
+  for(int i=0;i<6;i++)field_float(o,keys[i],(i==2||i==3)&&a[i].f<0?600.0f:a[i].f);
   return jv_none();
  }
  if(!strcmp(n,"setBackgroundColour")||!strcmp(n,"setTextColour")){
-  if(!a)return bad();
+  if(!a)return bad(o,m,"invalid argument or state");
   field_int(o,!strcmp(n,"setTextColour")?"textColour":"backgroundColour",argb(a));return jv_none();
  }
  if(!strcmp(n,"setAlpha")||!strcmp(n,"setTextSize")){
-  if(!a||!isfinite(a[0].f))return bad();
+  if(!a||!isfinite(a[0].f))return bad(o,m,"invalid argument or state");
   field_float(o,!strcmp(n,"setAlpha")?"alpha":"sizeFromHal",a[0].f);return jv_none();
  }
+ if(!strcmp(n,"getTextWidth")||!strcmp(n,"getTextHeight")){
+  int w,h;if(bully_hal_measure(o,1,&w,&h))return bad(o,m,"local font measurement failed");
+  return jv_i(!strcmp(n,"getTextWidth")?w:h);
+ }
+ if(!strcmp(n,"getCachedW"))return jni_get_field(o,"cachedW");
+ if(!strcmp(n,"getCachedH"))return jni_get_field(o,"cachedH");
+ if(!strcmp(n,"setAutoResize")){
+  int w,h;if(!a||bully_hal_measure(o,0,&w,&h))return bad(o,m,"local font autoresize failed");
+  field_int(o,"autoResize",a[0].i);field_int(o,"cachedW",w);field_int(o,"cachedH",h);return jv_none();
+ }
  if(!strcmp(n,"setFont")){
-  if(!a)return bad();
+  if(!a)return bad(o,m,"invalid argument or state");
   field_obj(o,"fontName",a[0].l);field_obj(o,"fontStyle",a[1].l);field_obj(o,"fontFile",a[2].l);return jv_none();
  }
  if(!strcmp(n,"setBackgroundImages")){
-  if(!a)return bad();
+  if(!a)return bad(o,m,"invalid argument or state");
   field_obj(o,"normalImage",a[0].l);field_obj(o,"pressedImage",a[1].l);return jv_none();
  }
  if(!strcmp(n,"setHorizontal")){
-  if(!a)return bad();
+  if(!a)return bad(o,m,"invalid argument or state");
   field_int(o,"horizontal",a[0].z);field_int(o,"scrollEnabled",a[1].z);return jv_none();
  }
  if(!strcmp(n,"setNumberInput")){field_int(o,"numberInput",1);return jv_none();}
@@ -111,34 +131,37 @@ jvalue bully_j_hal_view(JObj *o,const jvalue *a,const JMethod *m){
   {"setMaxLength","maxLength",0},{"setAutoResize","autoResize",0},{"setTextAlignment","textAlignment",0}
  };
  for(unsigned i=0;i<sizeof map/sizeof map[0];i++)if(!strcmp(n,map[i].method)){
-  if(!a)return bad();
+  if(!a)return bad(o,m,"invalid argument or state");
   if(map[i].type==1)field_obj(o,map[i].field,a[0].l);
   else field_int(o,map[i].field,map[i].type==2?a[0].z:a[0].i);
   return jv_none();
  }
- return bad();
+ return bad(o,m,"invalid argument or state");
 }
 jvalue bully_j_hal_image(JObj *o,const jvalue *a,const JMethod *m){
  (void)o;(void)m;
- /* DEX signature: atlas basename, image name, x,y,packedW,packedH,
-  * offsetX,offsetY,width,height,flags. Preserve metadata lazily, verify
-  * the actual atlas member exists, and share the existing decoder. */
- if(!a||!a[0].l||!a[1].l||!jni_is(a[0].l,"java/lang/String")||!jni_is(a[1].l,"java/lang/String"))return bad();
- const char *name=jni_utf(a[0].l);
- if(!*name||strlen(name)>220||strchr(name,'/')||strchr(name,'\\')||strstr(name,".."))return bad();
+ /* DEX: first argument image name, second texture atlas basename.
+  * Original catches image creation exceptions and returns null. */
+ if(!a||!a[1].l||!jni_is(a[1].l,"java/lang/String")||
+    (a[0].l&&!jni_is(a[0].l,"java/lang/String"))){
+  debugPrintf("[hal-image] invalid unpackImage arguments (caught by original)\n");log_flush_ring();return jv_l(NULL);
+ }
+ const char *name=jni_utf(a[1].l);
+ if(!*name||strlen(name)>220||strchr(name,'/')||strchr(name,'\\')||strstr(name,"..")){
+  debugPrintf("[hal-image] invalid atlas basename (caught by original)\n");log_flush_ring();return jv_l(NULL);
+ }
  char path[256];snprintf(path,sizeof path,"images/%s.png",name);
- /* Verify ZIP member and CRC, not a fabricated bitmap. Cache the result
-  * per atlas name for this session; avoid decompressing it per sprite. */
  static char verified[32][256];static unsigned num;
  unsigned i=0;while(i<num&&strcmp(verified[i],path))i++;
  if(i==num){
-  if(num>=32)return bad();
+  if(num>=32){debugPrintf("[hal-image] atlas registry full\n");return jv_l(NULL);}
   void *asset=bully_asset_open_apk(dcr_apk_path(),path,2);
-  if(!asset){debugPrintf("[hal-view] missing atlas %s\n",path);log_flush_ring();return jv_l(NULL);}
+  if(!asset){debugPrintf("[hal-image] missing atlas %s\n",path);log_flush_ring();return jv_l(NULL);}
   b_AAsset_close(asset);strcpy(verified[num++],path);
+  debugPrintf("[hal-image] verified atlas %s\n",path);log_flush_ring();
  }
  JObj *image=jni_new(IMAGE);if(!image)return jv_l(NULL);
- field_obj(image,"atlasName",a[0].l);field_obj(image,"imageName",a[1].l);
+ field_obj(image,"atlasName",a[1].l);field_obj(image,"imageName",a[0].l);
  const char *keys[]={"x","y","packedWidth","packedHeight","offsetX","offsetY","width","height","flags"};
  for(i=0;i<9;i++)field_int(image,keys[i],a[i+2].i);
  return jv_l(image);
