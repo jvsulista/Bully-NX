@@ -6,7 +6,7 @@ root="$PWD"
 stage="$root/deps/diagnostic"
 mkdir -p "$stage"
 cp -R diagnostic/. "$stage/"
-cp engine/source/bully_assets.{c,h} engine/source/bully_native.c "$stage/source/"
+cp engine/source/bully_assets.{c,h} engine/source/bully_native.c engine/source/bully_fenv.c engine/source/bully_stage.{c,h} "$stage/source/"
 ln -sfn ../android32 "$stage/runtime"
 ln -sfn ../mesa32/prefix "$stage/portlibs32"
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then

@@ -8,47 +8,41 @@
 #include "dcr_setup.h"
 #include "jni.h"
 #include "bully_assets.h"
+#include "bully_stage.h"
+int b_fegetround(void);
+int b_fesetround(int mode);
 
 #define ROOT "sdmc:/switch/Bully-NX/"
 static FILE *report;
 #define SAY(...) do { printf(__VA_ARGS__); if (report) { fprintf(report, __VA_ARGS__); fflush(report); } } while (0)
-static uint16_t le16(const unsigned char *p) {
-  return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
-}
-static uint32_t le32(const unsigned char *p) {
-  return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
-static int probe_elf(const unsigned char *p, size_t n) {
-  if (n < 52 || memcmp(p,"\177ELF\001\001",6) || le16(p+16)!=3 || le16(p+18)!=40) return 0;
-  uint32_t off=le32(p+28);
-  unsigned count=le16(p+44), stride=le16(p+42), loads=0;
-  if (stride!=32 || count==0 || count>16 || (uint64_t)off+(uint64_t)count*stride>n) return 0;
-  for (unsigned i=0;i<count;i++) {
-    const unsigned char *s=p+off+i*stride;
-    if (le32(s)!=1) continue;
-    loads++;
-    uint32_t f=le32(s+4), v=le32(s+8), fs=le32(s+16), ms=le32(s+20);
-    if (loads>8 || fs>ms || (uint64_t)f+fs>n || (uint64_t)v+ms>64u*1024u*1024u) return 0;
-  }
-  SAY("ELF ARM32, PT_LOAD=%u\n",loads);
-  return loads>0;
-}
 static void probe_apk(void) {
   mz_zip_archive z={0};
   if (!mz_zip_reader_init_file(&z,ROOT "game.apk",0)) {
     SAY("APK: missing/unreadable (game.apk)\n"); return;
   }
-  const char *name="lib/armeabi-v7a/libBully.so";
-  int i=mz_zip_reader_locate_file(&z,name,NULL,0);
-  mz_zip_archive_file_stat st;
-  if (i<0 || !mz_zip_reader_file_stat(&z,(mz_uint)i,&st) || st.m_uncomp_size>64u*1024u*1024u) {
-    SAY("APK: engine absent or too large\n"); mz_zip_reader_end(&z); return;
+  static const char *names[]={
+    "libBully.so","libplugin_fastman92limitAdjuster_ANDROID_ARM32.so","libcleo.so",
+    "libFastman92pluginLoader_ANDROID_ARM32.so","libImmEmulatorJ.so"
+  };
+  unsigned passed=0;
+  for(unsigned k=0;k<sizeof names/sizeof names[0];k++) {
+    char name[160];
+    snprintf(name,sizeof name,"lib/armeabi-v7a/%s",names[k]);
+    int i=mz_zip_reader_locate_file(&z,name,NULL,MZ_ZIP_FLAG_CASE_SENSITIVE);
+    mz_zip_archive_file_stat st;
+    if(i<0 || !mz_zip_reader_file_stat(&z,(mz_uint)i,&st) || st.m_uncomp_size>64u*1024u*1024u) {
+      SAY("%s: missing or too large\n",names[k]); continue;
+    }
+    size_t n=0;
+    unsigned char *p=mz_zip_reader_extract_to_heap(&z,(mz_uint)i,&n,0);
+    size_t span=0;
+    unsigned loads=0;
+    int ok=p && n==st.m_uncomp_size && bully_stage_verify(p,n,&span,&loads)==0;
+    SAY("%s: %s (%u LOAD; %u bytes)\n",names[k],ok?"RW staging PASS":"FAIL",loads,(unsigned)span);
+    if(ok) passed++;
+    if(p) mz_free(p);
   }
-  size_t n=0;
-  unsigned char *p=mz_zip_reader_extract_to_heap(&z,(mz_uint)i,&n,0);
-  if (p && n==st.m_uncomp_size && probe_elf(p,n)) SAY("APK engine: static probe PASS\n");
-  else SAY("APK engine: static probe FAIL\n");
-  if (p) mz_free(p);
+  SAY("Modules staged and verified: %u/5\n",passed);
   mz_zip_reader_end(&z);
 }
 static void probe_obb(const char *path, uint64_t expected) {
@@ -60,8 +54,12 @@ int main(void) {
   consoleInit(NULL);
   mkdir(ROOT,0777);
   report=fopen(ROOT "diagnostic.log","w");
-  SAY("Bully-NX V0.50 diagnostic\nARM32 pointers: %u bits\n",(unsigned)(sizeof(void*)*8));
+  SAY("Bully-NX V0.60 diagnostic\nARM32 pointers: %u bits\n",(unsigned)(sizeof(void*)*8));
   probe_apk();
+  int old=b_fegetround(), fok=1;
+  for(int i=0;i<4;i++) if(b_fesetround(i)!=0 || b_fegetround()!=i) fok=0;
+  if(b_fesetround(old)!=0 || b_fegetround()!=old) fok=0;
+  SAY("ARM floating-point rounding: %s\n",fok?"PASS":"FAIL");
   probe_obb(ROOT "main.11.com.rockstargames.bully.obb",1783419053ull);
   probe_obb(ROOT "patch.11.com.rockstargames.bully.obb",1163184843ull);
   jni_init();
