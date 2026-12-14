@@ -6,6 +6,7 @@
 #include "bully_hal_tasks.h"
 #include "bully_hal_http.h"
 #include "bully_hal_render.h"
+#include "bully_hal_input.h"
 #include "dcr_time.h"
 #include "rt_applet.h"
 #include "util.h"
@@ -47,6 +48,7 @@ int bully_hal_loop_prepare(so_module *game,JObj *wrapper){
  JClass *klass=jni_class("com/rockstargames/hal/andThread");
  if(!klass||!klass->obj)return -3;
  if(bully_hal_http_prepare(game))return -4;
+ if(bully_hal_input_prepare(game))return -5;
  mutexLock(&lock);receiver=jni_retain(wrapper);callback=a;runnable=f;runnable_class=klass->obj;prepared=1;mutexUnlock(&lock);return 0;
 }
 jvalue bully_j_hal_schedule(JObj *o,const jvalue *a,const JMethod *m){
@@ -76,6 +78,7 @@ int bully_hal_loop_run(void){
   rt_applet_poll();
   if(!rt_focused()){svcSleepThread(50000000ll);continue;}
   if(bully_hal_render_frame())return -6;
+  if(bully_hal_input_poll())return -7;
   uint64_t now=dcr_monotonic_ns();
   mutexLock(&lock);int due=pending&&now>=deadline;if(due)pending=0;mutexUnlock(&lock);
   if(due){

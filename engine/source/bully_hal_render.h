@@ -8,4 +8,5 @@ void bully_hal_render_rect(float x,float y,float w,float h,unsigned argb,float o
 void bully_hal_render_image(JObj *image,float x,float y,float w,float h,float opacity);
 void bully_hal_render_clip(int x,int y,int w,int h);
 void bully_hal_render_glyph(const unsigned char *pixels,int w,int h,float x,float y,unsigned argb,float opacity);
+int bully_hal_render_active(void);
 #endif

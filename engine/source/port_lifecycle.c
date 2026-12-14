@@ -103,6 +103,7 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"com/rockstargames/hal/andViewManager","removeViewFromScreen","(Lcom/rockstargames/hal/andView;)V",bully_j_hal_view},
   {"com/rockstargames/hal/andLabel","getTextWidth","()I",bully_j_hal_view},
   {"com/rockstargames/hal/andLabel","getTextHeight","()I",bully_j_hal_view},
   {"com/rockstargames/hal/andLabel","getCachedW","()I",bully_j_hal_view},

@@ -64,3 +64,9 @@ jvalue bully_j_gamepad(JObj *o,const jvalue *a,const JMethod *m){
  if(!strcmp(m->name,"GetGamepadAxis"))return jv_f(a[1].i>=0&&a[1].i<6?p.axes[a[1].i]:0.0f);
  return jv_none();
 }
+
+int bully_gamepad_snapshot(BullyPad *out){
+ if(!out)return -1;
+ mutexLock(&lock);if(!ready){mutexUnlock(&lock);return -1;}
+ sample();*out=snapshot;mutexUnlock(&lock);return 0;
+}

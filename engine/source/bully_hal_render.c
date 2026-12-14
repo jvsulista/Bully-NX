@@ -4,6 +4,7 @@
  * Release the window before handing it to the native game's SurfaceView. */
 #include "bully_hal_render.h"
 #include "bully_hal_views.h"
+#include "bully_hal_input.h"
 #include "bully_assets.h"
 #include "bully_png.h"
 #include "dcr_path.h"
@@ -24,8 +25,10 @@ static GLuint program,white,glyph;
 static GLint pos,uv,color,sampler;
 static int width,height,stopped;
 static unsigned frames;
+static unsigned long long atlas_bytes,atlas_tick;
+#define ATLAS_BUDGET (8ull*1024*1024)
 #define MAX_ATLASES 12
-typedef struct {char name[240];GLuint tex;int w,h;} Tex;
+typedef struct {char name[240];GLuint tex;int w,h;unsigned long long bytes,tick;} Tex;
 static Tex atlases[MAX_ATLASES];
 static unsigned atlas_count;
 static GLuint shader(GLenum type,const char *source){
@@ -108,18 +111,29 @@ void bully_hal_render_clip(int x,int y,int w,int h){
 }
 static Tex *atlas(const char *name){
  if(!name||!*name||strlen(name)>=sizeof atlases[0].name||strchr(name,'/')||strchr(name,'\\')||strstr(name,".."))return NULL;
- for(unsigned i=0;i<atlas_count;i++)if(!strcmp(name,atlases[i].name))return &atlases[i];
- if(atlas_count==MAX_ATLASES)return NULL;
+ for(unsigned i=0;i<atlas_count;i++)if(!strcmp(name,atlases[i].name)){atlases[i].tick=++atlas_tick;return &atlases[i];}
  char path[256];snprintf(path,sizeof path,"images/%s.png",name);
  void *a=bully_asset_open_apk(dcr_apk_path(),path,2);if(!a)return NULL;
  int n=b_AAsset_getLength(a);unsigned char *buf=n>0&&n<=16*1024*1024?malloc((size_t)n):NULL;BullyPng png={0};
- int ok=buf&&b_AAsset_read(a,buf,(size_t)n)==n&&!bully_png_decode(buf,(size_t)n,1,&png);
+ u64 total=0,used=0;
+ unsigned sample=2;
+ if(R_SUCCEEDED(svcGetInfo(&total,InfoType_TotalMemorySize,CUR_PROCESS_HANDLE,0))&&R_SUCCEEDED(svcGetInfo(&used,InfoType_UsedMemorySize,CUR_PROCESS_HANDLE,0))&&total>used&&total-used>=48ull*1024*1024)sample=1;
+ int ok=buf&&b_AAsset_read(a,buf,(size_t)n)==n&&!bully_png_decode(buf,(size_t)n,sample,&png);
+ /* PNG IHDR preserves exact logical dimensions for packed sprite UVs. */
+ int original_w=0,original_h=0;
+ if(ok&&n>=24){original_w=(int)((uint32_t)buf[16]<<24|(uint32_t)buf[17]<<16|(uint32_t)buf[18]<<8|buf[19]);original_h=(int)((uint32_t)buf[20]<<24|(uint32_t)buf[21]<<16|(uint32_t)buf[22]<<8|buf[23]);}
  b_AAsset_close(a);free(buf);if(!ok)return NULL;
- Tex *t=&atlases[atlas_count];glGenTextures(1,&t->tex);glBindTexture(GL_TEXTURE_2D,t->tex);texture_params();
+ if(original_w<=0||original_h<=0||png.bytes>ATLAS_BUDGET){bully_png_free(&png);return NULL;}
+ while(atlas_count&&(atlas_count>=MAX_ATLASES||atlas_bytes+png.bytes>ATLAS_BUDGET)){
+  unsigned oldest=0;for(unsigned i=1;i<atlas_count;i++)if(atlases[i].tick<atlases[oldest].tick)oldest=i;
+  glDeleteTextures(1,&atlases[oldest].tex);atlas_bytes-=atlases[oldest].bytes;
+  atlases[oldest]=atlases[--atlas_count];
+ }
+ Tex *t=&atlases[atlas_count];memset(t,0,sizeof *t);glGenTextures(1,&t->tex);glBindTexture(GL_TEXTURE_2D,t->tex);texture_params();
  glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,png.w,png.h,0,GL_RGBA,GL_UNSIGNED_BYTE,png.rgba);
- t->w=(int)png.w;t->h=(int)png.h;bully_png_free(&png);
+ t->w=original_w;t->h=original_h;t->bytes=png.bytes;t->tick=++atlas_tick;bully_png_free(&png);
  if(glGetError()!=GL_NO_ERROR){glDeleteTextures(1,&t->tex);memset(t,0,sizeof *t);return NULL;}
- strcpy(t->name,name);atlas_count++;debugPrintf("[hal-render] uploaded original atlas %s %dx%d\n",name,t->w,t->h);log_flush_ring();return t;
+ strcpy(t->name,name);atlas_count++;atlas_bytes+=t->bytes;debugPrintf("[hal-render] uploaded original atlas %s %dx%d\n",name,t->w,t->h);log_flush_ring();return t;
 }
 void bully_hal_render_image(JObj *o,float x,float y,float w,float h,float opacity){
  if(!o||!jni_is(o,"com/rockstargames/hal/andImage"))return;
@@ -150,8 +164,11 @@ int bully_hal_render_frame(void){
  glUseProgram(program);glActiveTexture(GL_TEXTURE0);glUniform1i(sampler,0);
  glBindBuffer(GL_ARRAY_BUFFER,0);glEnableVertexAttribArray((GLuint)pos);glEnableVertexAttribArray((GLuint)uv);
  int drawn=bully_hal_views_draw(width,height);
+ bully_hal_render_clip(0,0,width,height);bully_hal_cursor_draw();
  glDisableVertexAttribArray((GLuint)pos);glDisableVertexAttribArray((GLuint)uv);glDisable(GL_SCISSOR_TEST);
  if(!eglSwapBuffers(display,surface)){debugPrintf("[hal-render] swap failed 0x%x\n",eglGetError());log_flush_ring();return -1;}
  if(++frames==1){debugPrintf("[hal-render] first actual HAL frame presented: %d view(s) traversed\n",drawn);log_flush_ring();}
  return 0;
 }
+
+int bully_hal_render_active(void){return !stopped&&frames>0&&context!=EGL_NO_CONTEXT;}

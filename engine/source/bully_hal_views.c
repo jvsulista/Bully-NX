@@ -20,6 +20,9 @@
 #define MAX_CHILDREN 256
 typedef struct {JObj *parent;JObj *children[MAX_CHILDREN];unsigned count;} ViewTree;
 static JObj *root;
+#define ROOT_MAX 32
+static JObj *roots[ROOT_MAX];
+static unsigned root_count;
 static unsigned created;
 static Mutex view_lock;
 static int dirty;
@@ -39,7 +42,9 @@ static int detach(JObj *o){
   unsigned i=0;while(i<p->count&&p->children[i]!=o)i++;
   if(i==p->count)return -1;
   t->parent=NULL;memmove(p->children+i,p->children+i+1,(p->count-i-1)*sizeof p->children[0]);p->count--;jni_release(o);
- }else if(root==o){root=NULL;jni_release(o);}
+ }else{
+  for(unsigned i=0;i<root_count;i++)if(roots[i]==o){memmove(roots+i,roots+i+1,(root_count-i-1)*sizeof roots[0]);root_count--;root=root_count?roots[root_count-1]:NULL;jni_release(o);break;}
+ }
  return 0;
 }
 static int add(JObj *o,JObj *child){
@@ -68,10 +73,17 @@ static jvalue bad(JObj *o,const JMethod *m,const char *reason){
 static jvalue view_call(JObj *o,const jvalue *a,const JMethod *m){
  const char *n=m->name;
  if(!strcmp(n,"createView"))return a?jv_l(create(m->cls->name,a[0].i)):bad(o,m,"invalid argument or state");
+ if(!strcmp(n,"removeViewFromScreen")){
+  JObj *child=a?a[0].l:NULL;if(!tree(child))return bad(o,m,"invalid screen");
+  for(unsigned i=0;i<root_count;i++)if(roots[i]==child){detach(child);break;}
+  return jv_none();
+ }
  if(!strcmp(n,"addViewToScreen")){
   JObj *v=a?a[0].l:NULL;if(!tree(v)){debugPrintf("[hal-view] addViewToScreen: invalid root (original catches)\n");log_flush_ring();return jv_none();}
+  for(unsigned i=0;i<root_count;i++)if(roots[i]==v)return jv_none();
+  if(root_count==ROOT_MAX)return bad(o,m,"screen capacity");
   jni_retain(v);if(detach(v)){jni_release(v);return bad(o,m,"invalid argument or state");}
-  jni_release(root);root=v;debugPrintf("[hal-view] root attached handle=%d\n",jni_get_field(v,"handle").i);log_flush_ring();return jv_none();
+  roots[root_count++]=v;root=v;debugPrintf("[hal-view] root attached handle=%d\n",jni_get_field(v,"handle").i);log_flush_ring();return jv_none();
  }
  ViewTree *t=tree(o);if(!t)return bad(o,m,"invalid argument or state");
  if(!strcmp(n,"addSubview")){
@@ -210,6 +222,30 @@ static int draw_view(JObj *o,float px,float py,Clip clip,float parent_alpha,int 
 }
 int bully_hal_views_draw(int width,int height){
  mutexLock(&view_lock);int limit=1024;
- int n=root?draw_view(root,0,0,(Clip){0,0,(float)width,(float)height},1,0,&limit):0;
+ int n=0;for(unsigned i=0;i<root_count;i++)n+=draw_view(roots[i],0,0,(Clip){0,0,(float)width,(float)height},1,0,&limit);
  dirty=0;mutexUnlock(&view_lock);return n;
+}
+
+void bully_hal_views_invalidate(void){mutexLock(&view_lock);dirty=1;mutexUnlock(&view_lock);}
+static JObj *hit(JObj *o,float px,float py,Clip clip,float alpha,float sx,float sy,int depth,int *limit){
+ ViewTree *t=tree(o);if(!t||depth>64||*limit<=0)return NULL;--*limit;
+ float x=px+vf(o,"originX"),y=py+vf(o,"originY"),w=vf(o,"width"),h=vf(o,"height");
+ alpha*=vf(o,"alpha");
+ if(depth==0&&(w<=0||h<=0)){w=clip.w;h=clip.h;}
+ if(!isfinite(x+y+w+h+alpha)||w<=0||h<=0||alpha<=0||!jni_get_field(o,"userInteractionEnabled").i)return NULL;
+ Clip inside=intersect(clip,(Clip){x,y,w,h});
+ if(inside.w<=0||inside.h<=0)return NULL;
+ Clip childclip=jni_get_field(o,"clippingChildren").i?inside:clip;
+ for(unsigned i=t->count;i>0;i--){
+  JObj *r=hit(t->children[i-1],x,y,childclip,alpha,sx,sy,depth+1,limit);if(r)return r;
+ }
+ if(sx>=inside.x&&sy>=inside.y&&sx<inside.x+inside.w&&sy<inside.y+inside.h&&jni_is(o,HAL "andButton"))return o;
+ return NULL;
+}
+JObj *bully_hal_views_hit_button(float x,float y,int w,int h){
+ mutexLock(&view_lock);int limit=1024;
+ /* Only the top attached root receives input; do not click through a modal. */
+ JObj *r=root?hit(root,0,0,(Clip){0,0,(float)w,(float)h},1,x,y,0,&limit):NULL;
+ if(r)jni_retain(r);
+ mutexUnlock(&view_lock);return r;
 }
