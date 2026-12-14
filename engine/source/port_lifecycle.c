@@ -8,6 +8,7 @@
 #include "bully_java_egl.h"
 #include "bully_activity_gl.h"
 #include "bully_activity_storage.h"
+#include "bully_activity_service.h"
 #include <unistd.h>
 #include "rt_cfg.h"
 #include "watchdog.h"
@@ -92,6 +93,9 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"com/nvidia/devtech/NvEventQueueActivity","getSupportPauseResume","()Z",bully_j_activity_gl},
+  {"com/wardrumstudios/utils/WarMedia","ServiceAppCommand","(Ljava/lang/String;Ljava/lang/String;)Z",bully_j_service_command},
+  {"com/rockstargames/bully/bully","ServiceAppCommand","(Ljava/lang/String;Ljava/lang/String;)Z",bully_j_service_command},
   {"com/wardrumstudios/utils/WarMedia","FileGetArchiveName","(I)Ljava/lang/String;",bully_j_archive_name},
   {"com/wardrumstudios/utils/WarMedia","GetGameBaseDirectory","()Ljava/lang/String;",bully_j_game_base_dir},
   {"com/wardrumstudios/utils/WarMedia","GetPackageName","(Ljava/lang/String;)Ljava/lang/String;",bully_j_get_package_name},

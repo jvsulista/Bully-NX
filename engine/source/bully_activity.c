@@ -12,6 +12,7 @@
 #include <string.h>
 
 static JObj *g_activity;
+static int g_native_init_attempted,g_preload_attempted;
 int bully_jni_exception_pending(void);
 void *bully_jni_native_sig(const char*,const char*,const char*);
 
@@ -93,5 +94,49 @@ int bully_activity_assets_start(so_module *game){
   * guessed address or fake the remaining onCreate/services/preload results. */
  void *next=bully_jni_native_sig("com/nvidia/devtech/NvEventQueueActivity","init","(Z)Z");
  debugPrintf("[activity] registered NvEventQueueActivity.init(Z)Z = %p\n",next);log_flush_ring();
+ return 0;
+}
+
+/* Original systemInit calls init(GetGLExtensions) when GetGLExtensions is
+ * false and supportPauseResume is true. The supplied APK constructor sets
+ * those two values to false/true. The registered native init establishes
+ * GetThiz(), caches method IDs and starts its own worker. Never retry it
+ * after a partial failure. */
+int bully_activity_preload(so_module *game){
+ if(!game||!g_activity||game->state!=SO_SEALED||!game->inited||
+    !g_jni_env||g_native_init_attempted||g_preload_attempted||bully_jni_exception_pending())return -20;
+ if(jni_get_field(g_activity,"GetGLExtensions").z||
+    !jni_get_field(g_activity,"supportPauseResume").z)return -21;
+ uintptr_t native=(uintptr_t)bully_jni_native_sig("com/nvidia/devtech/NvEventQueueActivity","init","(Z)Z");
+ /* Exact original JNINativeMethod table entry of the verified APK image:
+  * init / (Z)Z / Thumb function at image offset 0x9859fd. The entry must
+  * come from RegisterNatives, not a synthetic registration or raw address. */
+ uintptr_t base=(uintptr_t)game->load_virtbase;
+ if(!native||native!=base+0x9859fdu||
+    so_find_module_by_addr((void*)(native&~(uintptr_t)1))!=game)return -22;
+ int rx=0;
+ for(int i=0;i<game->phnum;i++){
+  const Elf32_Phdr *seg=&game->phdr[i];
+  if(seg->p_type==PT_LOAD&&(seg->p_flags&PF_X)&&0x9859fcu>=seg->p_vaddr&&
+     0x9859feull<=(uint64_t)seg->p_vaddr+seg->p_memsz)rx=1;
+ }
+ uintptr_t thiz=checked(game,"_Z7GetThizv");
+ uintptr_t preload=checked(game,"Java_com_rockstargames_bully_bully_PreLoadGame");
+ if(!rx||!thiz||!preload)return -23;
+ g_native_init_attempted=1;
+ debugPrintf("[activity] entering original systemInit native init(false)\n");log_flush_ring();
+ jboolean ok=((jboolean(*)(void*,JObj*,jboolean))native)(g_jni_env,g_activity,0);
+ debugPrintf("[activity] original init returned %u\n",(unsigned)ok);log_flush_ring();
+ if(!ok||bully_jni_exception_pending())return -24;
+ JObj *owner=((JObj*(*)(void))thiz)();
+ if(owner!=g_activity){debugPrintf("[activity] original GetThiz mismatch: %p vs %p\n",owner,g_activity);log_flush_ring();return -25;}
+ /* Data preparation only. PreLoadGame mounts the original archives; its
+  * result is not a purchase/entitlement result. Do not invoke the remaining
+  * AfterDownloadFunction or main until their actual prerequisites exist. */
+ g_preload_attempted=1;
+ debugPrintf("[activity] invoking original PreLoadGame()\n");log_flush_ring();
+ jboolean loaded=((jboolean(*)(void*,JObj*))preload)(g_jni_env,g_activity);
+ debugPrintf("[activity] original PreLoadGame returned %u\n",(unsigned)loaded);log_flush_ring();
+ if(!loaded||bully_jni_exception_pending())return -26;
  return 0;
 }

@@ -41,6 +41,8 @@ int bully_activity_prepare_view(JObj *a){
  obj(v,"bullyHolder",h);obj(a,"view",v);obj(a,"holder",h);
  num(a,"delaySetContentView",1);
  num(a,"supportPauseResume",1);
+ num(a,"GetGLExtensions",0);
+ num(a,"noVidSurface",1);
  num(a,"redSize",5);num(a,"greenSize",6);num(a,"blueSize",5);
  num(a,"alphaSize",0);num(a,"stencilSize",0);
  jni_release(v);jni_release(h);
@@ -156,6 +158,7 @@ static int create_surface(JObj *o,JObj *h){
 jvalue bully_j_activity_gl(JObj *o,const jvalue *a,const JMethod *m){
  if(!o||!jni_is(o,NV))return jv_none();
  const char *n=m->name;
+ if(!strcmp(n,"getSupportPauseResume"))return jv_z(value(o,"supportPauseResume")!=0);
  if(!strcmp(n,"GetDepthBits"))return jv_i(16); /* original DEX returns 16 */
  if(!strcmp(n,"getSurfaceWidth"))return jv_i(value(o,"surfaceWidth"));
  if(!strcmp(n,"getSurfaceHeight"))return jv_i(value(o,"surfaceHeight"));
