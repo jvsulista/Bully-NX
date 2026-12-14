@@ -39,9 +39,10 @@ jvalue bully_j_hal_prefs(JObj *o,const jvalue *a,const JMethod *m){
  jvalue result=jv_none();const char *error=NULL;
  if(!ready){error="Preferences not initialized";goto done;}
  if(!strcmp(n,"Save")){
-  if(bp_save(&staged,path)){
+  int stage=bp_save(&staged,path);
+  if(stage){
    int e=errno;
-   debugPrintf("[hal-prefs] commit failed errno=%d (%s)\n",e,strerror(e));log_flush_ring();
+   debugPrintf("[hal-prefs] commit failed stage=%d errno=%d (%s)\n",stage,e,strerror(e));log_flush_ring();
    error="Unable to commit preferences";
   }else{
    committed=staged;
