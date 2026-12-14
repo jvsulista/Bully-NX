@@ -4,3 +4,5 @@ Preserve APK and OBBs, replace only NRO. If the original UI becomes visible, mov
 V0.125 delivers original attached-window notifications, preserves visibility and transition state, fixes redraw after last root removal and limits per-runnable log flushing. Inspect [hal-view] original attachment delivered and [hal-render] actual HAL frame. Black screen cause is not yet confirmed.
 
 V0.126: retained views now use the original affine transformation, including local-to-parent composition, with transformed clipping bounds and inverse hit testing. An unclipped parent no longer prevents all its children from drawing when its own rectangle is outside the screen. New [hal-geometry] logs identify the root/child geometry when nothing is visible. No artificial progress or network success is generated. Actual 3D handoff and HTTP transport remain unverified.
+
+V0.127 corrects the original andScreen right-edge X coordinate and preserves attached child views when the inner screen is cleaned. A host unit test covers the screen origin convention, affine composition and inverse. Loading-layout inflation, real HTTP and gameplay still incomplete.

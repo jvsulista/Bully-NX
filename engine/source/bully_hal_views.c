@@ -133,16 +133,41 @@ static jvalue view_call(JObj *o,const jvalue *a,const JMethod *m){
   return jv_none();
  }
  if(!strcmp(n,"setDebugString")){if(!a)return bad(o,m,"missing debug label");field_obj(o,"debugString",a[0].l);return jv_none();}
- if(!strcmp(n,"getDebugId"))return jv_l(jni_str_fmt("%d",jni_get_field(o,"handle").i));
+ if(!strcmp(n,"getDebugId")){
+  JObj *label=jni_get_field(o,"debugString").l;
+  return jv_l(label?jni_retain(label):jni_str_fmt("Handle %d",jni_get_field(o,"handle").i));
+ }
  if(!strcmp(n,"setAntiFlicker")){field_int(o,"antiFlicker",1);return jv_none();}
- if(!strcmp(n,"cleanup")&&jni_is(o,HAL "andScreen")){
-  field_int(o,"loadingGrid",0);return !detach(o)?jv_none():bad(o,m,"screen cleanup failed");
+ if(jni_is(o,HAL "andScreen")){
+  if(!strcmp(n,"cleanup")||(!strcmp(n,"showLoadingGrid")&&a&&!a[0].z)){
+   /* Android cleanup removes loadingScreenView and the inner view from
+    * their parents; independently attached children of the outer
+    * ContainerLayout remain. Never detach that entire container here. */
+   field_int(o,"loadingGrid",0);field_int(o,"innerRemoved",1);
+   debugPrintf("[hal-view] screen inner view cleaned handle=%d children=%u\n",jni_get_field(o,"handle").i,t->count);
+   log_flush_ring();return jv_none();
+  }
+  if(!strcmp(n,"showLoadingGrid")&&a&&a[0].z){
+   field_int(o,"loadingGrid",1);
+   debugPrintf("[hal-view] screen requested original loading layout handle=%d (inflation pending)\n",jni_get_field(o,"handle").i);
+   log_flush_ring();return jv_none();
+  }
  }
  if(!strcmp(n,"setBounds")){
   if(!a)return bad(o,m,"invalid argument or state");
   const char *keys[]={"originX","originY","width","height","paddingR","paddingB"};
   for(int i=0;i<6;i++)if(!isfinite(a[i].f)||fabsf(a[i].f)>1000000)return bad(o,m,"invalid argument or state");
-  for(int i=0;i<6;i++)field_float(o,keys[i],(i==2||i==3)&&a[i].f<0?600.0f:a[i].f);
+  int screen=jni_is(o,HAL "andScreen");
+  for(int i=0;i<6;i++){
+   float value=a[i].f;
+   if(i==0)value=ha_view_origin_x(screen,value,a[2].f);
+   if((i==2||i==3)&&value<0)value=600.0f;
+   field_float(o,keys[i],value);
+  }
+  if(screen){
+   field_float(o,"px",ha_view_origin_x(1,a[0].f,a[2].f));
+   field_float(o,"py",a[1].f);field_float(o,"pw",a[2].f);field_float(o,"ph",a[3].f);
+  }
   field_int(o,"boundsSet",1);
   return jv_none();
  }
@@ -277,14 +302,15 @@ static int draw_view(JObj *o,HalAffine parent,Clip screen,Clip clip,float parent
  if(visible){
   bully_hal_render_matrix(m);
   bully_hal_render_clip((int)floorf(inside.x),(int)floorf(inside.y),(int)ceilf(inside.x+inside.w)-(int)floorf(inside.x),(int)ceilf(inside.y+inside.h)-(int)floorf(inside.y));
+  int inner_removed=jni_get_field(o,"innerRemoved").i;
   unsigned bg=(unsigned)jni_get_field(o,"backgroundColour").i;
-  if(bg>>24)bully_hal_render_rect(0,0,w,h,bg,alpha);
+  if(!inner_removed&&(bg>>24))bully_hal_render_rect(0,0,w,h,bg,alpha);
   JObj *image=jni_get_field(o,"backgroundImage").l;
   if(!image)image=jni_get_field(o,"normalImage").l;
-  if(image)bully_hal_render_image(image,0,0,w,h,alpha);
-  image=jni_get_field(o,"image").l;if(image)bully_hal_render_image(image,0,0,w,h,alpha);
-  if(jni_is(o,HAL "andLabel"))bully_hal_draw_text(o,0,0,w,h,alpha);
-  count=1;
+  if(!inner_removed&&image)bully_hal_render_image(image,0,0,w,h,alpha);
+  image=jni_get_field(o,"image").l;if(!inner_removed&&image)bully_hal_render_image(image,0,0,w,h,alpha);
+  if(!inner_removed&&jni_is(o,HAL "andLabel"))bully_hal_draw_text(o,0,0,w,h,alpha);
+  count=inner_removed?0:1;
  }
  Clip childclip=clips?inside:clip;
  for(unsigned i=0;i<t->count;i++)count+=draw_view(t->children[i],m,screen,childclip,alpha,depth+1,remaining);
