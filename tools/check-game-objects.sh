@@ -17,4 +17,4 @@ export DCR_TOOLCHAIN_IMAGE="${TOOLCHAIN_IMAGE:-ghcr.io/vita2hos/devcontainer/vit
 PORT_DIR="$stage" bash "$root/deps/android32/tools/docker_build.sh" \
   PORT_CFLAGS=-DBULLY_ENABLE_RELOCATION_BRINGUP=1 \
   build/port_game.o build/port_lifecycle.o build/bully_assets.o \
-  build/bully_native.o build/bully_fenv.o build/bully_stage.o build/bully_elf_guard.o build/bully_process.o build/bully_obb.o build/bully_mode.o build/bionic_io.o
+  build/bully_native.o build/bully_fenv.o build/bully_stage.o build/bully_elf_guard.o build/bully_process.o build/bully_obb.o build/bully_mode.o build/bionic_io.o build/bully_dns.o build/bully_deadline.o
