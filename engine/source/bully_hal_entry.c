@@ -1,6 +1,8 @@
 #include "bully_hal_entry.h"
+#include "bully_app_info.h"
 #include "util.h"
 #include <stdint.h>
+#include <string.h>
 static const char cls[]="com/rockstargames/hal/ActivityWrapper";
 typedef struct {const char *method,*sig,*symbol;} Entry;
 static const Entry entries[]={
@@ -37,9 +39,13 @@ int bully_hal_preflight(so_module *game){
 int bully_hal_run_main(so_module *game,JObj *wrapper,const char *language,const char *country,const char *version,int width,int height){
  if(!game||game->state!=SO_SEALED||!game->inited||!g_jni_env||!wrapper||
     !jni_is(wrapper,cls)||!language||!country||!version||width<=0||height<=0||bully_jni_exception_pending())return -1;
+ BullyManifest meta;
+ if(bully_read_manifest(&meta)||strcmp(version,meta.version)){
+  debugPrintf("[hal] requested version differs from actual local APK metadata\n");return -1;
+ }
  uintptr_t a[4];
  for(unsigned i=0;i<4;i++)if(!(a[i]=checked(game,i,1)))return -1;
- JObj *lang=jni_str(language),*region=jni_str(country),*ver=jni_str(version);
+ JObj *lang=jni_str(language),*region=jni_str(country),*ver=jni_str(meta.version);
  int rc=-1;
  if(!lang||!region||!ver)goto done;
  ((void(*)(void*,JObj*,JObj*,JObj*))a[0])(g_jni_env,wrapper,lang,region);

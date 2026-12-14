@@ -88,6 +88,7 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"android/content/pm/PackageManager","getPackageInfo","(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;",bully_j_package_info},
   {"android/content/Context","getApplicationInfo","()Landroid/content/pm/ApplicationInfo;",bully_j_application_info},
   {"android/content/Context","getPackageCodePath","()Ljava/lang/String;",bully_j_package_path},
   {"android/content/Context","getPackageResourcePath","()Ljava/lang/String;",bully_j_package_path},

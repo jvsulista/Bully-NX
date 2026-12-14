@@ -25,6 +25,7 @@ jobs:
       - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_mem_range.c engine/source/bully_mem_range.c -o /tmp/test_mem_range && /tmp/test_mem_range
       - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_lib_path.c engine/source/bully_lib_path.c -o /tmp/test_lib_path && /tmp/test_lib_path
       - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_boot_sequence.c engine/source/bully_boot_sequence.c -o /tmp/test_boot_sequence && /tmp/test_boot_sequence
+      - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_manifest.c engine/source/bully_manifest.c -o /tmp/test_manifest && /tmp/test_manifest
       - run: python3 -m py_compile tools/prepare-port-io.py tools/prepare-port-jni.py
       - run: bash -n tools/build-game.sh && bash -n tools/check-game-objects.sh
   engine-audit:

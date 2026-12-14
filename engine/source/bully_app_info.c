@@ -72,3 +72,41 @@ jvalue bully_j_application_context(JObj *o,const jvalue *a,const JMethod *m){
  if(!o||!jni_is(o,"android/content/Context")||!installed())return jv_l(NULL);
  return jv_l(jni_singleton("android/app/Application"));
 }
+
+/* Read bounded binary XML from the actual local APK; no version guess. */
+int bully_read_manifest(BullyManifest *out){
+ const char *apk=dcr_apk_path();
+ if(!out||!apk||!*apk)return -1;
+ mz_zip_archive zip={0};
+ if(!mz_zip_reader_init_file(&zip,apk,0))return -1;
+ int idx=mz_zip_reader_locate_file(&zip,"AndroidManifest.xml",NULL,MZ_ZIP_FLAG_CASE_SENSITIVE);
+ mz_zip_archive_file_stat st;
+ int rc=-1;
+ if(idx>=0&&mz_zip_reader_file_stat(&zip,(mz_uint)idx,&st)&&st.m_uncomp_size>=8&&st.m_uncomp_size<=1024u*1024u){
+  size_t len=0;void *raw=mz_zip_reader_extract_to_heap(&zip,(mz_uint)idx,&len,0);
+  if(raw&&len==st.m_uncomp_size&&!bully_manifest_parse(raw,len,out)&&!strcmp(out->package,PORT_PACKAGE))rc=0;
+  if(raw)mz_free(raw);
+ }
+ mz_zip_reader_end(&zip);
+ return rc;
+}
+jvalue bully_j_package_info(JObj *o,const jvalue *a,const JMethod *m){
+ (void)o;(void)m;
+ if(!a||!a[0].l||strcmp(jni_utf(a[0].l),PORT_PACKAGE)){
+  jni_throw("android/content/pm/PackageManager$NameNotFoundException","Package not installed");return jv_l(NULL);
+ }
+ if(a[1].i!=0){
+  jni_throw("java/lang/UnsupportedOperationException","Requested package flags not implemented");return jv_l(NULL);
+ }
+ BullyManifest meta;
+ if(!installed()||bully_read_manifest(&meta)||meta.code>0x7fffffffu){
+  jni_throw("java/lang/IllegalStateException","Local package metadata unavailable");return jv_l(NULL);
+ }
+ JObj *info=jni_new("android/content/pm/PackageInfo");
+ if(!info)return jv_l(NULL);
+ if(string_field(info,"packageName",meta.package)||string_field(info,"versionName",meta.version)){
+  jni_release(info);jni_throw("java/lang/OutOfMemoryError","PackageInfo");return jv_l(NULL);
+ }
+ jni_set_field(info,"versionCode",jv_i((jint)meta.code),0);
+ return jv_l(info);
+}
