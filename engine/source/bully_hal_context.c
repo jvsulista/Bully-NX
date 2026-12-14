@@ -9,6 +9,7 @@
 #include "rt_window.h"
 #include "util.h"
 #include <string.h>
+#include <switch.h>
 #define HAL "com/rockstargames/hal/ActivityWrapper"
 static JObj *activity,*context,*atlas,*layout;
 static int window_width,window_height;
@@ -39,6 +40,17 @@ jvalue bully_j_hal_context(JObj *o,const jvalue *a,const JMethod *m){
  (void)o;(void)a;const char *n=m->name;
  if(!strcmp(n,"getInstance"))return jv_l(jni_singleton(HAL));
  if(!activity||!context){jni_throw("java/lang/IllegalStateException","HAL activity context unavailable");return jv_none();}
+ if(!strcmp(n,"getTotalMemoryBytes")){
+  u64 total=0,used=0;
+  if(R_FAILED(svcGetInfo(&total,InfoType_TotalMemorySize,CUR_PROCESS_HANDLE,0))||
+     R_FAILED(svcGetInfo(&used,InfoType_UsedMemorySize,CUR_PROCESS_HANDLE,0))||total<=used){
+   jni_throw("java/lang/IllegalStateException","Process memory budget unavailable");return jv_j(0);
+  }
+  u64 budget=(total-used)/4;
+  if(budget>256ull*1024*1024)budget=256ull*1024*1024;
+  debugPrintf("[hal-context] local heap budget=%llu bytes (process free=%llu)\n",(unsigned long long)budget,(unsigned long long)(total-used));log_flush_ring();
+  return jv_j((jlong)budget);
+ }
  if(!strcmp(n,"getWindowWidth"))return jv_i(window_width);
  if(!strcmp(n,"getWindowHeight"))return jv_i(window_height);
  if(!strcmp(n,"getScale"))return jv_f(1.0f);

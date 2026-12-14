@@ -12,6 +12,7 @@
 #include "bully_hal_prefs.h"
 #include "bully_hal_context.h"
 #include "bully_hal_loop.h"
+#include "bully_hal_file.h"
 #include "bully_hal_atlas.h"
 #include "bully_hal_layout.h"
 #include "bully_gamepad.h"
@@ -100,6 +101,10 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"com/rockstargames/hal/andFile","getFile","(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)[B",bully_j_hal_get_file},
+  {"com/rockstargames/hal/andThread","runOnMainThread","(II)V",bully_j_hal_thread},
+  {"com/rockstargames/hal/andThread","setRunning","(Z)V",bully_j_hal_thread},
+  {"com/rockstargames/hal/ActivityWrapper","getTotalMemoryBytes","()J",bully_j_hal_context},
   {"com/rockstargames/hal/ActivityWrapper","addUpdateCallback","()V",bully_j_hal_schedule},
   {"com/rockstargames/hal/ActivityWrapper","getWindowWidth","()I",bully_j_hal_context},
   {"com/rockstargames/hal/ActivityWrapper","getWindowHeight","()I",bully_j_hal_context},
