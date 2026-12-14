@@ -19,6 +19,7 @@ jobs:
       - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_init_guard.c engine/source/bully_init_guard.c -o /tmp/test_init_guard && /tmp/test_init_guard
       - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_dependencies.c engine/source/bully_dependencies.c -o /tmp/test_dependencies && /tmp/test_dependencies
       - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source -c engine/source/bully_wrapper.c -o /tmp/bully_wrapper.o
+      - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_stream_range.c engine/source/bully_stream_range.c -o /tmp/test_stream_range && /tmp/test_stream_range
       - run: python3 -m py_compile tools/prepare-port-io.py
       - run: bash -n tools/build-game.sh && bash -n tools/check-game-objects.sh
   engine-audit:

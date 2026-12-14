@@ -1,6 +1,8 @@
 /* Required runtime contracts. No fake Java handlers; the lifecycle is not
  * enabled until real methods have been implemented. */
 #include "jni.h"
+#include "bully_java_assets.h"
+#include <unistd.h>
 #include "rt_cfg.h"
 #include "watchdog.h"
 #include "dcr_path.h"
@@ -63,7 +65,44 @@ static jvalue package_name(JObj *o,const jvalue *a,const JMethod *m) {
   (void)o;(void)a;(void)m;
   return jv_l(jni_str(PORT_PACKAGE));
 }
+/* Only read metadata of files in this port's own storage tree. */
+static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
+  (void)a;
+  if(!o||!jni_is(o,"java/io/File")||!o->p)return jv_i(0);
+  const char *path=o->p;
+  /* Reject traversal before translating. File metadata must not escape root. */
+  if(strstr(path,"..")||strchr(path,'\\'))return jv_i(0);
+  char buf[DCR_PATH_MAX];
+  const char *real=dcr_translate_path(path,buf,sizeof buf);
+  const char *root=dcr_game_root();size_t n=strlen(root);
+  if(!real||strncmp(real,root,n)||(real[n]&&real[n]!='/'))return jv_i(0);
+  struct stat st;
+  int ok=stat(real,&st)==0;
+  if(!strcmp(m->name,"length"))return jv_j(ok&&S_ISREG(st.st_mode)?st.st_size:0);
+  if(!strcmp(m->name,"lastModified"))return jv_j(ok?(jlong)st.st_mtime*1000:0);
+  if(!strcmp(m->name,"isDirectory"))return jv_z(ok&&S_ISDIR(st.st_mode));
+  if(!strcmp(m->name,"isFile"))return jv_z(ok&&S_ISREG(st.st_mode));
+  if(!strcmp(m->name,"canRead"))return jv_z(ok&&access(real,R_OK)==0);
+  return jv_z(ok);
+}
 const JMethodDef jni_method_defs[]={
+  {"android/content/res/AssetManager","open","(Ljava/lang/String;)Ljava/io/InputStream;",bully_j_open_asset},
+  {"android/content/res/AssetManager$AssetInputStream","read","()I",bully_j_stream_read},
+  {"android/content/res/AssetManager$AssetInputStream","read","([B)I",bully_j_stream_read},
+  {"android/content/res/AssetManager$AssetInputStream","read","([BII)I",bully_j_stream_read},
+  {"android/content/res/AssetManager$AssetInputStream","available","()I",bully_j_stream_available},
+  {"android/content/res/AssetManager$AssetInputStream","close","()V",bully_j_stream_close},
+  {"android/content/res/AssetManager$AssetInputStream","skip","(J)J",bully_j_stream_skip},
+  {"android/content/res/AssetManager$AssetInputStream","mark","(I)V",bully_j_stream_mark},
+  {"android/content/res/AssetManager$AssetInputStream","reset","()V",bully_j_stream_reset},
+  {"android/content/res/AssetManager$AssetInputStream","markSupported","()Z",bully_j_stream_mark_supported},
+  {"java/io/File","exists","()Z",file_stat},
+  {"java/io/File","isDirectory","()Z",file_stat},
+  {"java/io/File","isFile","()Z",file_stat},
+  {"java/io/File","length","()J",file_stat},
+  {"java/io/File","lastModified","()J",file_stat},
+  {"java/io/File","canRead","()Z",file_stat},
+
   {"android/content/Context","getAssets","()Landroid/content/res/AssetManager;",assets},
   {"android/content/Context","getPackageName","()Ljava/lang/String;",package_name},
   {"android/content/Context","getFilesDir","()Ljava/io/File;",files_dir},
@@ -76,6 +115,7 @@ const JMethodDef jni_method_defs[]={
 };
 const JFieldDef jni_field_defs[]={{0}};
 const char *const jni_class_supers[][2]={
+  {"android/content/res/AssetManager$AssetInputStream","java/io/InputStream"},
   {"com/rockstargames/bully/bully","com/rockstargames/bully/bully_base"},
   {"com/rockstargames/bully/bully_base","com/wardrumstudios/WarEngine"},
   {"com/wardrumstudios/WarEngine","com/wardrumstudios/utils/WarMedia"},
