@@ -45,6 +45,10 @@ static jvalue external_dir(JObj *o,const jvalue *a,const JMethod *m) {
   int n=snprintf(path,sizeof path,"%s/%s",DCR_ANDROID_EXT_FILES,type);
   return n<0||(size_t)n>=sizeof path?jv_l(NULL):make_dir(path);
 }
+static jvalue obb_dir(JObj *o,const jvalue *a,const JMethod *m) {
+  (void)o;(void)a;(void)m;
+  return make_dir("/storage/emulated/0/Android/obb/" PORT_PACKAGE);
+}
 static jvalue file_path(JObj *o,const jvalue *a,const JMethod *m) {
   (void)a;(void)m;
   if(!o||!o->p) {jni_throw("java/lang/IllegalStateException","Uninitialized File");return jv_l(NULL);}
@@ -63,6 +67,7 @@ const JMethodDef jni_method_defs[]={
   {"android/content/Context","getAssets","()Landroid/content/res/AssetManager;",assets},
   {"android/content/Context","getPackageName","()Ljava/lang/String;",package_name},
   {"android/content/Context","getFilesDir","()Ljava/io/File;",files_dir},
+  {"android/content/Context","getObbDir","()Ljava/io/File;",obb_dir},
   {"android/content/Context","getCacheDir","()Ljava/io/File;",cache_dir},
   {"android/content/Context","getExternalFilesDir","(Ljava/lang/String;)Ljava/io/File;",external_dir},
   {"java/io/File","getAbsolutePath","()Ljava/lang/String;",file_path},

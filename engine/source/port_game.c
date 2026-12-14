@@ -9,6 +9,7 @@
 #include "util.h"
 #include "bully_stage.h"
 #include "bully_elf_guard.h"
+#include "bully_obb.h"
 #include "rt_boot.h"
 
 typedef struct {
@@ -64,8 +65,22 @@ static int verify_local(const char *path,const BullyModule *m) {
   debugPrintf("[bully] %s: %u segments, %lu bytes, %u validated relocation records\n",m->name,loads,(unsigned long)span,relocs);
   return 0;
 }
+static int verify_obbs(void) {
+  const struct {const char *name;uint64_t size;uint32_t crc;} obbs[]={
+    {"obb/main.11.com.rockstargames.bully.obb",1783419053ull,0xd7dcc82cu},
+    {"obb/patch.11.com.rockstargames.bully.obb",1163184843ull,0x577b8fe2u}
+  };
+  for(unsigned i=0;i<sizeof obbs/sizeof obbs[0];i++){
+    char path[512];rt_root_path(path,sizeof path,obbs[i].name);
+    debugPrintf("[bully] verifying %s\n",path);
+    int rc=bully_obb_verify_file(path,obbs[i].size,obbs[i].crc);
+    if(rc){debugPrintf("[bully] OBB verification failed: %d\n",rc);return rc;}
+  }
+  return 0;
+}
 int port_load(const char *apk) {
   if(verify_apk(apk)) return -1;
+  if(verify_obbs()) return -1;
   dcr_setup_from_apk(apk);
   char paths[COUNT][256];
   for(unsigned i=0;i<COUNT;i++){
