@@ -3,6 +3,7 @@
 #include "jni.h"
 #include "bully_java_assets.h"
 #include "bully_java_files.h"
+#include "bully_app_info.h"
 #include <unistd.h>
 #include "rt_cfg.h"
 #include "watchdog.h"
@@ -87,6 +88,12 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"android/content/Context","getApplicationInfo","()Landroid/content/pm/ApplicationInfo;",bully_j_application_info},
+  {"android/content/Context","getPackageCodePath","()Ljava/lang/String;",bully_j_package_path},
+  {"android/content/Context","getPackageResourcePath","()Ljava/lang/String;",bully_j_package_path},
+  {"android/content/Context","getPackageManager","()Landroid/content/pm/PackageManager;",bully_j_package_manager},
+  {"android/content/Context","getApplicationContext","()Landroid/content/Context;",bully_j_application_context},
+  {"android/content/pm/PackageManager","getApplicationInfo","(Ljava/lang/String;I)Landroid/content/pm/ApplicationInfo;",bully_j_application_info},
   {"java/io/File","<init>","(Ljava/lang/String;)V",bully_j_file_ctor},
   {"java/io/File","<init>","(Ljava/lang/String;Ljava/lang/String;)V",bully_j_file_ctor},
   {"java/io/File","<init>","(Ljava/io/File;Ljava/lang/String;)V",bully_j_file_ctor},
@@ -127,6 +134,8 @@ const JMethodDef jni_method_defs[]={
 };
 const JFieldDef jni_field_defs[]={{0}};
 const char *const jni_class_supers[][2]={
+  {"android/app/Application","android/content/ContextWrapper"},
+  {"android/content/pm/ApplicationInfo","android/content/pm/PackageItemInfo"},
   {"android/content/res/AssetManager$AssetInputStream","java/io/InputStream"},
   {"com/rockstargames/bully/bully","com/rockstargames/bully/bully_base"},
   {"com/rockstargames/bully/bully_base","com/wardrumstudios/WarEngine"},
