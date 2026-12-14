@@ -10,3 +10,13 @@ uint64_t bully_archive_expected_size(int index){
  /* APK size is not fixed by this callback. APK module verification is separate. */
  return index==1?1783419053ull:index==2?1163184843ull:0;
 }
+
+#include <string.h>
+int bully_archive_alias(const char *p){
+ if(!p)return 0;
+ for(int i=1;i<=2;i++){
+  const char *suffix=strstr(bully_archive_guest(i),"/Android/");
+  if(suffix&&(!strcmp(p,suffix)||(!strncmp(p,"/android/",9)&&!strcmp(p+9,suffix+9))))return i;
+ }
+ return 0;
+}

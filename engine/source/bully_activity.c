@@ -3,6 +3,7 @@
 #include "bully_activity_storage.h"
 #include "bully_hal_context.h"
 #include "bully_gamepad.h"
+#include "bully_nvutil.h"
 #include "bully_assets.h"
 #include "jni.h"
 #include "dcr_path.h"
@@ -151,6 +152,7 @@ int bully_activity_preload(so_module *game,so_module *loader){
  uintptr_t thiz=checked(game,"_Z7GetThizv");
  uintptr_t preload=checked(game,"Java_com_rockstargames_bully_bully_PreLoadGame");
  if(!rx||!thiz||!preload)return -23;
+ if(bully_nvutil_prepare(g_activity))return -28;
  if(bully_gamepad_init())return -27;
  g_native_init_attempted=1;
  debugPrintf("[activity] entering original systemInit native init(false)\n");log_flush_ring();
@@ -166,7 +168,8 @@ int bully_activity_preload(so_module *game,so_module *loader){
  debugPrintf("[activity] invoking original PreLoadGame()\n");log_flush_ring();
  jboolean loaded=((jboolean(*)(void*,JObj*))preload)(g_jni_env,g_activity);
  debugPrintf("[activity] original PreLoadGame returned %u\n",(unsigned)loaded);log_flush_ring();
- if(!loaded||bully_jni_exception_pending())return -26;
+ if(bully_jni_exception_pending()){jni_exception_report("PreLoadGame");log_flush_ring();return -26;}
+ if(!loaded)return -26;
  g_preload_complete=1;
  return 0;
 }

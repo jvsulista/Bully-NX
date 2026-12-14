@@ -63,6 +63,7 @@ jvalue bully_j_archive_name(JObj *o,const jvalue *a,const JMethod *m){
  if(!s||!jni_utf(s)||strcmp(jni_utf(s),bully_archive_guest(i))){
   jni_throw("java/lang/IllegalStateException","Archive paths not initialized");return jv_l(NULL);
  }
+ debugPrintf("[activity-storage] FileGetArchiveName(%d) -> %s\n",i,jni_utf(s));log_flush_ring();
  return jv_l(jni_retain(s));
 }
 jvalue bully_j_game_base_dir(JObj *o,const jvalue *a,const JMethod *m){
