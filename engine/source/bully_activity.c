@@ -2,6 +2,9 @@
 #include "bully_activity_gl.h"
 #include "bully_activity_storage.h"
 #include "bully_hal_context.h"
+#include "bully_hal_entry.h"
+#include "bully_hal_loop.h"
+#include "bully_app_info.h"
 #include "bully_gamepad.h"
 #include "bully_nvutil.h"
 #include "bully_assets.h"
@@ -177,4 +180,20 @@ int bully_activity_preload(so_module *game,so_module *loader){
 int bully_activity_hal_context(void){
  if(!g_preload_complete||!g_activity||bully_jni_exception_pending())return -1;
  return bully_hal_context_prepare(g_activity);
+}
+
+/* Explicit hardware qualification of the original HAL launch. No synthetic
+ * authentication or account-link response, and no direct jump to GTASA. */
+int bully_activity_launch_hal(so_module *game){
+ if(!g_preload_complete||!g_activity||bully_jni_exception_pending())return -30;
+ JObj *root=jni_get_field(g_activity,"bullyRootLayout").l;
+ if(!root||root!=jni_get_field(g_activity,"bullyContentView").l)return -31;
+ BullyManifest meta;if(bully_read_manifest(&meta))return -32;
+ int w,h;dcr_window_size(&w,&h);
+ JObj *wrapper=jni_singleton("com/rockstargames/hal/ActivityWrapper");
+ if(!wrapper||w<=0||h<=0)return -33;
+ debugPrintf("[activity] launching original HAL with local APK version %s, %dx%d, en-US\n",meta.version,w,h);log_flush_ring();
+ int rc=bully_hal_run_main(game,wrapper,"en","US",meta.version,w,h);
+ if(rc)return -34;
+ return bully_hal_loop_run();
 }

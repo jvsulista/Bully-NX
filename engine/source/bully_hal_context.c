@@ -11,6 +11,7 @@
 #include <string.h>
 #define HAL "com/rockstargames/hal/ActivityWrapper"
 static JObj *activity,*context,*atlas,*layout;
+static int window_width,window_height;
 int bully_jni_exception_pending(void);
 int bully_hal_context_prepare(JObj *a){
  if(activity||!a||!jni_is(a,"android/app/Activity"))return -1;
@@ -29,6 +30,7 @@ int bully_hal_context_prepare(JObj *a){
  atlas=bully_atlas_cache_new();
  if(!atlas){jni_release(root);jni_release(c);return -4;}
  layout=root;
+ dcr_window_size(&window_width,&window_height);
  activity=jni_retain(a);context=c;
  debugPrintf("[hal-context] actual activity and application context available; local prefs loaded\n");
  log_flush_ring();return 0;
@@ -37,6 +39,9 @@ jvalue bully_j_hal_context(JObj *o,const jvalue *a,const JMethod *m){
  (void)o;(void)a;const char *n=m->name;
  if(!strcmp(n,"getInstance"))return jv_l(jni_singleton(HAL));
  if(!activity||!context){jni_throw("java/lang/IllegalStateException","HAL activity context unavailable");return jv_none();}
+ if(!strcmp(n,"getWindowWidth"))return jv_i(window_width);
+ if(!strcmp(n,"getWindowHeight"))return jv_i(window_height);
+ if(!strcmp(n,"getScale"))return jv_f(1.0f);
  if(!strcmp(n,"getLayout"))return jv_l(jni_retain(layout));
  if(!strcmp(n,"getTextureAtlasCache"))return jv_l(jni_retain(atlas));
  if(!strcmp(n,"getActivity"))return jv_l(jni_retain(activity));

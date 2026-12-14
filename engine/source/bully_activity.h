@@ -6,4 +6,5 @@
 int bully_activity_assets_start(so_module *game);
 int bully_activity_preload(so_module *game,so_module *loader);
 int bully_activity_hal_context(void);
+int bully_activity_launch_hal(so_module *game);
 #endif

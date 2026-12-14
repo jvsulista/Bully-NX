@@ -1,5 +1,6 @@
 #include "bully_hal_entry.h"
 #include "bully_app_info.h"
+#include "bully_hal_loop.h"
 #include "util.h"
 #include <stdint.h>
 #include <string.h>
@@ -18,7 +19,7 @@ static uintptr_t checked(so_module *game,unsigned i,int registered){
  if(!a)a=so_try_find_addr_rx(game,entries[i].symbol);
  if(!a)return 0;
  so_module *owner=so_find_module_by_addr((void*)(a&~1u));
- if(!owner||(registered&&owner->state!=SO_SEALED))return 0;
+ if(owner!=game||(registered&&owner->state!=SO_SEALED))return 0;
  uintptr_t b=(uintptr_t)owner->load_virtbase;
  uintptr_t p=a&~1u;
  if(p<b)return 0;
@@ -54,9 +55,11 @@ int bully_hal_run_main(so_module *game,JObj *wrapper,const char *language,const 
  if(bully_jni_exception_pending())goto done;
  ((void(*)(void*,JObj*,jint,jint))a[2])(g_jni_env,wrapper,width,height);
  if(bully_jni_exception_pending())goto done;
- debugPrintf("[hal] entering ActivityWrapper.main at %p\n",(void*)a[3]);
+ if(bully_hal_loop_prepare(game,wrapper))goto done;
+ debugPrintf("[hal] entering ActivityWrapper.main at %p\n",(void*)a[3]);log_flush_ring();
  ((void(*)(void*,JObj*))a[3])(g_jni_env,wrapper);
- rc=bully_jni_exception_pending()?-1:0;
+ if(bully_jni_exception_pending()){jni_exception_report("ActivityWrapper.main");log_flush_ring();goto done;}
+ debugPrintf("[hal] original ActivityWrapper.main returned\n");log_flush_ring();rc=0;
  done:
  jni_release(lang);jni_release(region);jni_release(ver);
  return rc;

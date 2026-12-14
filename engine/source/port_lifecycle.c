@@ -11,6 +11,7 @@
 #include "bully_activity_service.h"
 #include "bully_hal_prefs.h"
 #include "bully_hal_context.h"
+#include "bully_hal_loop.h"
 #include "bully_hal_atlas.h"
 #include "bully_hal_layout.h"
 #include "bully_gamepad.h"
@@ -99,6 +100,10 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"com/rockstargames/hal/ActivityWrapper","addUpdateCallback","()V",bully_j_hal_schedule},
+  {"com/rockstargames/hal/ActivityWrapper","getWindowWidth","()I",bully_j_hal_context},
+  {"com/rockstargames/hal/ActivityWrapper","getWindowHeight","()I",bully_j_hal_context},
+  {"com/rockstargames/hal/ActivityWrapper","getScale","()F",bully_j_hal_context},
   {"com/nvidia/devtech/NvUtil","getInstance","()Lcom/nvidia/devtech/NvUtil;",bully_j_nvutil},
   {"com/nvidia/devtech/NvUtil","setActivity","(Landroid/app/Activity;)V",bully_j_nvutil},
   {"com/nvidia/devtech/NvUtil","setAppLocalValue","(Ljava/lang/String;Ljava/lang/String;)V",bully_j_nvutil},
