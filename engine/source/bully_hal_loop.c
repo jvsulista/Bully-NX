@@ -7,6 +7,7 @@
 #include "bully_hal_http.h"
 #include "bully_hal_render.h"
 #include "bully_hal_input.h"
+#include "bully_hal_views.h"
 #include "dcr_time.h"
 #include "rt_applet.h"
 #include "util.h"
@@ -21,7 +22,7 @@ static BullyHalTasks tasks;
 static int threads_running=1;
 static uint64_t deadline;
 static int pending,prepared;
-static unsigned delivered;
+static unsigned delivered,runnable_delivered;
 int bully_jni_exception_pending(void);
 void *bully_jni_native_sig(const char*,const char*,const char*);
 int bully_hal_loop_prepare(so_module *game,JObj *wrapper){
@@ -49,6 +50,7 @@ int bully_hal_loop_prepare(so_module *game,JObj *wrapper){
  if(!klass||!klass->obj)return -3;
  if(bully_hal_http_prepare(game))return -4;
  if(bully_hal_input_prepare(game))return -5;
+ if(bully_hal_views_prepare(game))return -6;
  mutexLock(&lock);receiver=jni_retain(wrapper);callback=a;runnable=f;runnable_class=klass->obj;prepared=1;mutexUnlock(&lock);return 0;
 }
 jvalue bully_j_hal_schedule(JObj *o,const jvalue *a,const JMethod *m){
@@ -77,6 +79,7 @@ int bully_hal_loop_run(void){
  while(!rt_exit_requested()&&appletMainLoop()){
   rt_applet_poll();
   if(!rt_focused()){svcSleepThread(50000000ll);continue;}
+  if(bully_hal_views_dispatch_attachments())return -8;
   if(bully_hal_render_frame())return -6;
   if(bully_hal_input_poll())return -7;
   uint64_t now=dcr_monotonic_ns();
@@ -91,9 +94,11 @@ int bully_hal_loop_run(void){
    int32_t id=0;
    mutexLock(&lock);int got=threads_running?bully_hal_tasks_pop(&tasks,dcr_monotonic_ns(),&id):0;mutexUnlock(&lock);
    if(got!=1)break;
-   debugPrintf("[hal-loop] entering native runnable id=%d\n",id);log_flush_ring();
+   int trace=runnable_delivered<8||runnable_delivered%256==0;
+   if(trace){debugPrintf("[hal-loop] entering native runnable id=%d\n",id);log_flush_ring();}
    ((void(*)(void*,JObj*,jint))runnable)(g_jni_env,runnable_class,id);
-   debugPrintf("[hal-loop] returned native runnable id=%d\n",id);log_flush_ring();
+   ++runnable_delivered;
+   if(trace){debugPrintf("[hal-loop] returned native runnable id=%d total=%u\n",id,runnable_delivered);log_flush_ring();}
    if(bully_jni_exception_pending()){jni_exception_report("andThread.runNativeRunnable");log_flush_ring();return -4;}
   }
   if(bully_hal_http_poll())return -5;

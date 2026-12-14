@@ -2,6 +2,7 @@
  * text, colours and packed-image metadata. The Android Canvas renderer and
  * input routing are separate work; do not claim these objects are visible. */
 #include "bully_hal_views.h"
+#include "so_util.h"
 #include "bully_assets.h"
 #include "bully_hal_atlas.h"
 #include "bully_hal_measure.h"
@@ -18,7 +19,7 @@
 #define VIEW HAL "andView"
 #define IMAGE HAL "andImage"
 #define MAX_CHILDREN 256
-typedef struct {JObj *parent;JObj *children[MAX_CHILDREN];unsigned count;} ViewTree;
+typedef struct {JObj *parent;JObj *children[MAX_CHILDREN];unsigned count;int attached;} ViewTree;
 static JObj *root;
 #define ROOT_MAX 32
 static JObj *roots[ROOT_MAX];
@@ -26,6 +27,9 @@ static unsigned root_count;
 static unsigned created;
 static Mutex view_lock;
 static int dirty;
+static uintptr_t attach_callback;
+static unsigned attach_delivered;
+int bully_jni_exception_pending(void);
 static ViewTree *tree(JObj *v){return v&&jni_is(v,VIEW)?v->p:NULL;}
 static void field_obj(JObj *o,const char *name,JObj *v){jni_set_field(o,name,jv_l(v),1);}
 static void field_int(JObj *o,const char *name,int v){jni_set_field(o,name,jv_i(v),0);}
@@ -35,15 +39,21 @@ static void free_view(JObj *o){
  for(unsigned i=0;i<t->count;i++){ViewTree *c=tree(t->children[i]);if(c)c->parent=NULL;jni_release(t->children[i]);}
  free(t);o->p=NULL;
 }
+/* Match the physical attachment lifetime of the retained tree. */
+static void clear_attachment(JObj *o,int depth){
+ ViewTree *t=tree(o);if(!t||depth>64)return;
+ t->attached=0;
+ for(unsigned i=0;i<t->count;i++)clear_attachment(t->children[i],depth+1);
+}
 static int detach(JObj *o){
  ViewTree *t=tree(o);if(!t)return -1;
  if(t->parent){
   ViewTree *p=tree(t->parent);if(!p)return -1;
   unsigned i=0;while(i<p->count&&p->children[i]!=o)i++;
   if(i==p->count)return -1;
-  t->parent=NULL;memmove(p->children+i,p->children+i+1,(p->count-i-1)*sizeof p->children[0]);p->count--;jni_release(o);
+  clear_attachment(o,0);t->parent=NULL;memmove(p->children+i,p->children+i+1,(p->count-i-1)*sizeof p->children[0]);p->count--;jni_release(o);
  }else{
-  for(unsigned i=0;i<root_count;i++)if(roots[i]==o){memmove(roots+i,roots+i+1,(root_count-i-1)*sizeof roots[0]);root_count--;root=root_count?roots[root_count-1]:NULL;jni_release(o);break;}
+  for(unsigned i=0;i<root_count;i++)if(roots[i]==o){clear_attachment(o,0);debugPrintf("[hal-view] root detached handle=%d\n",jni_get_field(o,"handle").i);memmove(roots+i,roots+i+1,(root_count-i-1)*sizeof roots[0]);root_count--;root=root_count?roots[root_count-1]:NULL;jni_release(o);break;}
  }
  return 0;
 }
@@ -85,13 +95,30 @@ static jvalue view_call(JObj *o,const jvalue *a,const JMethod *m){
   jni_retain(v);if(detach(v)){jni_release(v);return bad(o,m,"invalid argument or state");}
   roots[root_count++]=v;root=v;debugPrintf("[hal-view] root attached handle=%d\n",jni_get_field(v,"handle").i);log_flush_ring();return jv_none();
  }
+ if(!strcmp(n,"invalidateHierarchy")&&m->is_static){dirty=1;return jv_none();}
  ViewTree *t=tree(o);if(!t)return bad(o,m,"invalid argument or state");
+ if(!strcmp(n,"getHandle"))return jni_get_field(o,"handle");
+ if(!strcmp(n,"getAlpha"))return jni_get_field(o,"alpha");
+ if(!strcmp(n,"getHidden"))return jv_z(jni_get_field(o,"hidden").i!=0);
+ if(!strcmp(n,"setHidden")){
+  if(!a)return bad(o,m,"missing visibility");
+  field_int(o,"hidden",a[0].z!=0);return jv_none();
+ }
+ if(!strcmp(n,"invalidateHierarchy")||!strcmp(n,"recalcLayout")){dirty=1;return jv_none();}
+ if(!strcmp(n,"sendViewToBack")){
+  JObj *child=a?a[0].l:NULL;
+  for(unsigned i=0;i<t->count;i++)if(t->children[i]==child){
+   memmove(t->children+1,t->children,i*sizeof t->children[0]);t->children[0]=child;return jv_none();
+  }
+  return bad(o,m,"child not in container");
+ }
  if(!strcmp(n,"addSubview")){
   if(!a||add(o,a[0].l)){debugPrintf("[hal-view] addSubview: original caught invalid child/parent for handle %d\n",jni_get_field(o,"handle").i);log_flush_ring();}
   return jv_none();
  }
  if(!strcmp(n,"removeFromSuperview")){
-  if(!t->parent&&root!=o){debugPrintf("[hal-view] removeFromSuperview: no parent\n");return jv_none();}
+  int found=0;for(unsigned i=0;i<root_count;i++)if(roots[i]==o)found=1;
+  if(!t->parent&&!found){debugPrintf("[hal-view] removeFromSuperview: no parent\n");return jv_none();}
   return !detach(o)?jv_none():bad(o,m,"inconsistent parent");
  }
  if(!strcmp(n,"removeAllSubviews")){
@@ -190,7 +217,7 @@ jvalue bully_j_hal_view(JObj *o,const jvalue *a,const JMethod *m){
  mutexUnlock(&view_lock);return r;
 }
 int bully_hal_views_dirty(void){
- mutexLock(&view_lock);int r=root&&dirty;mutexUnlock(&view_lock);return r;
+ mutexLock(&view_lock);int r=dirty;mutexUnlock(&view_lock);return r;
 }
 typedef struct {float x,y,w,h;} Clip;
 static Clip intersect(Clip a,Clip b){
@@ -200,7 +227,7 @@ static Clip intersect(Clip a,Clip b){
 static float vf(JObj *o,const char *n){return jni_get_field(o,n).f;}
 static int draw_view(JObj *o,float px,float py,Clip clip,float parent_alpha,int depth,int *remaining){
  ViewTree *t=tree(o);
- if(!t||depth>64||*remaining<=0)return 0;
+ if(!t||depth>64||*remaining<=0||jni_get_field(o,"hidden").i)return 0;
  --*remaining;
  float x=px+vf(o,"originX"),y=py+vf(o,"originY"),w=vf(o,"width"),h=vf(o,"height"),alpha=parent_alpha*vf(o,"alpha");
  if(depth==0&&(w<=0||h<=0)){w=clip.w;h=clip.h;}
@@ -228,7 +255,7 @@ int bully_hal_views_draw(int width,int height){
 
 void bully_hal_views_invalidate(void){mutexLock(&view_lock);dirty=1;mutexUnlock(&view_lock);}
 static JObj *hit(JObj *o,float px,float py,Clip clip,float alpha,float sx,float sy,int depth,int *limit){
- ViewTree *t=tree(o);if(!t||depth>64||*limit<=0)return NULL;--*limit;
+ ViewTree *t=tree(o);if(!t||depth>64||*limit<=0||jni_get_field(o,"hidden").i)return NULL;--*limit;
  float x=px+vf(o,"originX"),y=py+vf(o,"originY"),w=vf(o,"width"),h=vf(o,"height");
  alpha*=vf(o,"alpha");
  if(depth==0&&(w<=0||h<=0)){w=clip.w;h=clip.h;}
@@ -248,4 +275,57 @@ JObj *bully_hal_views_hit_button(float x,float y,int w,int h){
  JObj *r=root?hit(root,0,0,(Clip){0,0,(float)w,(float)h},1,x,y,0,&limit):NULL;
  if(r)jni_retain(r);
  mutexUnlock(&view_lock);return r;
+}
+
+/* DEX andViewImpl (including andScreen), andLabelImpl and
+ * andDropDownListImpl call native onAttachedToWindow(handle). Other
+ * widgets have different callbacks: do not invent attachment notifications.
+ * Defer until the original caller has returned and its native handle exists. */
+int bully_hal_views_prepare(so_module *game){
+ if(!game||game->state!=SO_SEALED||!game->inited||attach_callback)return -1;
+ uintptr_t a=so_try_find_addr_rx(game,"Java_com_rockstargames_hal_andView_onAttachedToWindow");
+ uintptr_t b=(uintptr_t)game->load_virtbase,p=a&~(uintptr_t)1;
+ if(a!=b+0x34b785u||p<b||so_find_module_by_addr((void*)p)!=game)return -1;
+ uint64_t off=p-b;
+ for(int i=0;i<game->phnum;i++){
+  const Elf32_Phdr *s=&game->phdr[i];
+  if(s->p_type==PT_LOAD&&(s->p_flags&PF_X)&&off>=s->p_vaddr&&off+2<=(uint64_t)s->p_vaddr+s->p_memsz){attach_callback=a;return 0;}
+ }
+ return -1;
+}
+static int receives_attach(JObj *o){
+ const char *c=o->cls->name;
+ return !strcmp(c,HAL "andView")||!strcmp(c,HAL "andScreen")||
+        !strcmp(c,HAL "andLabel")||!strcmp(c,HAL "andDropDownList");
+}
+static JObj *next_attachment(JObj *o,int depth,int *budget){
+ ViewTree *t=tree(o);if(!t||depth>64||*budget<=0)return NULL;
+ --*budget;
+ if(!t->attached){
+  t->attached=1;
+  if(receives_attach(o))return jni_retain(o);
+ }
+ for(unsigned i=0;i<t->count;i++){
+  JObj *r=next_attachment(t->children[i],depth+1,budget);if(r)return r;
+ }
+ return NULL;
+}
+int bully_hal_views_dispatch_attachments(void){
+ if(!attach_callback)return -1;
+ for(int n=0;n<32;n++){
+  mutexLock(&view_lock);
+  JObj *o=NULL;int budget=2048;
+  for(unsigned i=0;i<root_count&&!o;i++)o=next_attachment(roots[i],0,&budget);
+  mutexUnlock(&view_lock);
+  if(!o)break;
+  jint handle=jni_get_field(o,"handle").i;
+  /* Native callback may synchronously change the view tree. No view lock held. */
+  ((void(*)(void*,JObj*,jint))attach_callback)(g_jni_env,o,handle);
+  jni_release(o);
+  if(bully_jni_exception_pending()){jni_exception_report("andView.onAttachedToWindow");log_flush_ring();return -2;}
+  if(++attach_delivered<=8||attach_delivered%32==0){
+   debugPrintf("[hal-view] original attachment delivered handle=%d total=%u\n",handle,attach_delivered);log_flush_ring();
+  }
+ }
+ return 0;
 }

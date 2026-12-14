@@ -103,6 +103,16 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"com/rockstargames/hal/andView","getHandle","()I",bully_j_hal_view},
+  {"com/rockstargames/hal/andView","getAlpha","()F",bully_j_hal_view},
+  {"com/rockstargames/hal/andView","getHidden","()Z",bully_j_hal_view},
+  {"com/rockstargames/hal/andView","setHidden","(Z)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andView","invalidateHierarchy","()V",bully_j_hal_view},
+  {"com/rockstargames/hal/andView","recalcLayout","()V",bully_j_hal_view},
+  {"com/rockstargames/hal/andView","sendViewToBack","(Lcom/rockstargames/hal/andView;)V",bully_j_hal_view},
+  {"com/rockstargames/hal/andViewManager","invalidateHierarchy","()V",bully_j_hal_view},
+  {"com/rockstargames/hal/ActivityWrapper","getTransitioning","()Z",bully_j_hal_context},
+  {"com/rockstargames/hal/ActivityWrapper","setTransitioning","(Z)V",bully_j_hal_context},
   {"com/rockstargames/hal/andViewManager","removeViewFromScreen","(Lcom/rockstargames/hal/andView;)V",bully_j_hal_view},
   {"com/rockstargames/hal/andLabel","getTextWidth","()I",bully_j_hal_view},
   {"com/rockstargames/hal/andLabel","getTextHeight","()I",bully_j_hal_view},

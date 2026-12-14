@@ -25,6 +25,7 @@ static GLuint program,white,glyph;
 static GLint pos,uv,color,sampler;
 static int width,height,stopped;
 static unsigned frames;
+static int last_drawn=-1;
 static unsigned long long atlas_bytes,atlas_tick;
 #define ATLAS_BUDGET (8ull*1024*1024)
 #define MAX_ATLASES 12
@@ -167,7 +168,11 @@ int bully_hal_render_frame(void){
  bully_hal_render_clip(0,0,width,height);bully_hal_cursor_draw();
  glDisableVertexAttribArray((GLuint)pos);glDisableVertexAttribArray((GLuint)uv);glDisable(GL_SCISSOR_TEST);
  if(!eglSwapBuffers(display,surface)){debugPrintf("[hal-render] swap failed 0x%x\n",eglGetError());log_flush_ring();return -1;}
- if(++frames==1){debugPrintf("[hal-render] first actual HAL frame presented: %d view(s) traversed\n",drawn);log_flush_ring();}
+ ++frames;
+ if(frames==1||drawn!=last_drawn||frames%300==0){
+  debugPrintf("[hal-render] actual HAL frame %u presented: %d view(s) traversed\n",frames,drawn);log_flush_ring();
+ }
+ last_drawn=drawn;
  return 0;
 }
 

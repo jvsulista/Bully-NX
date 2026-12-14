@@ -13,6 +13,7 @@
 #define HAL "com/rockstargames/hal/ActivityWrapper"
 static JObj *activity,*context,*atlas,*layout;
 static int window_width,window_height;
+static int transitioning;
 int bully_jni_exception_pending(void);
 int bully_hal_context_prepare(JObj *a){
  if(activity||!a||!jni_is(a,"android/app/Activity"))return -1;
@@ -50,6 +51,11 @@ jvalue bully_j_hal_context(JObj *o,const jvalue *a,const JMethod *m){
   if(budget>256ull*1024*1024)budget=256ull*1024*1024;
   debugPrintf("[hal-context] local heap budget=%llu bytes (process free=%llu)\n",(unsigned long long)budget,(unsigned long long)(total-used));log_flush_ring();
   return jv_j((jlong)budget);
+ }
+ if(!strcmp(n,"getTransitioning"))return jv_z(transitioning!=0);
+ if(!strcmp(n,"setTransitioning")){
+  if(!a){jni_throw("java/lang/IllegalArgumentException","Missing transition state");return jv_none();}
+  transitioning=a[0].z!=0;return jv_none();
  }
  if(!strcmp(n,"getWindowWidth"))return jv_i(window_width);
  if(!strcmp(n,"getWindowHeight"))return jv_i(window_height);
