@@ -104,6 +104,20 @@ static int verify_local(const char *path,const BullyModule *m,uint32_t *deps) {
   debugPrintf("[bully] %s: %u segments, %lu bytes, %u validated relocation records\n",m->name,loads,(unsigned long)span,relocs);
   return 0;
 }
+typedef struct {const char *label;unsigned index;int last_bar,last_log;} ObbProgress;
+static void obb_progress(uint64_t done,uint64_t total,void *opaque){
+ ObbProgress *p=opaque;
+ int bar=total?(int)(done*500ull/total):0;
+ int percent=total?(int)(done*100ull/total):0;
+ if(bar!=p->last_bar){
+  dcr_setup_progress(p->label,(int)(p->index*500)+bar);
+  p->last_bar=bar;
+ }
+ if(percent==100||percent>=p->last_log+5||p->last_log<0){
+  debugPrintf("[bully] OBB %u/2: %d%% (%llu/%llu bytes)\n",p->index+1,percent,(unsigned long long)done,(unsigned long long)total);
+  log_flush_ring();p->last_log=percent;
+ }
+}
 static int verify_obbs(void) {
   const struct {const char *name;uint64_t size;uint32_t crc;} obbs[]={
     {"obb/main.11.com.rockstargames.bully.obb",1783419053ull,0xd7dcc82cu},
@@ -112,8 +126,16 @@ static int verify_obbs(void) {
   for(unsigned i=0;i<sizeof obbs/sizeof obbs[0];i++){
     char path[512];rt_root_path(path,sizeof path,obbs[i].name);
     debugPrintf("[bully] verifying %s\n",path);
-    int rc=bully_obb_verify_file(path,obbs[i].size,obbs[i].crc);
-    if(rc){debugPrintf("[bully] OBB verification failed: %d\n",rc);return rc;}
+    ObbProgress p={i?"Verificando OBB 2/2 (patch)":"Verificando OBB 1/2 (principal)",i,-1,-1};
+    BullyObbResult result={0};
+    int rc=bully_obb_verify_progress(path,obbs[i].size,obbs[i].crc,obb_progress,&p,&result);
+    if(rc){
+      debugPrintf("[bully] OBB verification failed: %d errno=%d read=%llu crc=%08x\n",rc,result.system_error,(unsigned long long)result.bytes,result.crc);
+      log_flush_ring();
+      fatal_error("Falha ao verificar OBB %u/2 (erro %d, errno %d).\n%s\nConfira nome, tamanho e cartao SD.",i+1,rc,result.system_error,path);
+    }
+    debugPrintf("[bully] OBB %u/2 OK: %llu bytes CRC %08x\n",i+1,(unsigned long long)result.bytes,result.crc);
+    log_flush_ring();
   }
   return 0;
 }
