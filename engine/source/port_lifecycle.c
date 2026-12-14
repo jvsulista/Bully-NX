@@ -12,6 +12,7 @@
 #include "bully_hal_prefs.h"
 #include "bully_hal_context.h"
 #include "bully_hal_atlas.h"
+#include "bully_hal_layout.h"
 #include <unistd.h>
 #include "rt_cfg.h"
 #include "watchdog.h"
@@ -96,6 +97,16 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"com/rockstargames/hal/ContainerLayout","setBounds","(IIII)V",bully_j_hal_layout},
+  {"com/rockstargames/hal/ContainerLayout","setTransform","(FFFFFF)V",bully_j_hal_layout},
+  {"com/rockstargames/hal/ContainerLayout","setClipChildren","(Z)V",bully_j_hal_layout},
+  {"com/rockstargames/hal/ContainerLayout","setBackgroundColor","(I)V",bully_j_hal_layout},
+  {"com/rockstargames/hal/ContainerLayout","invalidate","()V",bully_j_hal_layout},
+  {"com/rockstargames/hal/ContainerLayout","updateLayoutParams","()V",bully_j_hal_layout},
+  {"com/rockstargames/hal/ContainerLayout","getLayoutParams","()Landroid/view/ViewGroup$LayoutParams;",bully_j_hal_layout},
+  {"com/rockstargames/hal/ContainerLayout","getWidth","()I",bully_j_hal_layout},
+  {"com/rockstargames/hal/ContainerLayout","getHeight","()I",bully_j_hal_layout},
+  {"com/rockstargames/hal/ActivityWrapper","getLayout","()Landroid/view/ViewGroup;",bully_j_hal_context},
   {"com/rockstargames/hal/TextureAtlas","setParameters","(Ljava/lang/String;IF)V",bully_j_atlas},
   {"com/rockstargames/hal/TextureAtlas","getBitmap","()Landroid/graphics/Bitmap;",bully_j_atlas},
   {"com/rockstargames/hal/TextureAtlas","loadImage","()Landroid/graphics/Bitmap;",bully_j_atlas},
@@ -218,6 +229,10 @@ const JFieldDef jni_field_defs[]={
   {0}
 };
 const char *const jni_class_supers[][2]={
+  {"com/rockstargames/hal/ContainerLayout","android/widget/AbsoluteLayout"},
+  {"android/widget/AbsoluteLayout","android/view/ViewGroup"},
+  {"android/view/ViewGroup","android/view/View"},
+  {"android/widget/AbsoluteLayout$LayoutParams","android/view/ViewGroup$LayoutParams"},
   {"com/nvidia/devtech/NvEventQueueActivity$gSurfaceView","android/view/SurfaceView"},
   {"android/view/SurfaceView","android/view/View"},
   {"javax/microedition/khronos/egl/EGL10","javax/microedition/khronos/egl/EGL"},

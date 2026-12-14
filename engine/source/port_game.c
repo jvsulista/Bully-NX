@@ -244,7 +244,7 @@ void port_run(void) {
   log_flush_ring();
   rc=bully_activity_hal_context();
   if(rc)fatal_error("Preparacao de contexto/preferencias HAL falhou (%d).",rc);
-  fatal_error("PreLoadGame e contexto HAL preparados.\nContainerLayout e ciclo de vida ainda incompletos.");
+  fatal_error("PreLoadGame e contexto HAL preparados.\nComposicao de interface Android e ciclo de vida ainda incompletos.");
 #else
   debugPrintf("[bully] guest execution not enabled\n");
 #endif

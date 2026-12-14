@@ -54,6 +54,12 @@ jvalue bully_j_surface_holder(JObj *o,const jvalue *a,const JMethod *m){
 }
 jvalue bully_j_content_view(JObj *o,const jvalue *a,const JMethod *m){
  (void)m;
+ if(o&&jni_is(o,NV)&&a&&a[0].l&&a[0].l==field(o,"bullyRootLayout")&&
+    jni_is(a[0].l,"com/rockstargames/hal/ContainerLayout")&&nwindowIsValid(nwindowGetDefault())){
+  obj(o,"bullyContentView",a[0].l);
+  debugPrintf("[activity-gl] HAL root layout associated with window (overlay draw pending)\n");log_flush_ring();
+  return jv_none();
+ }
  if(!jni_is(o,NV)||!a||!a[0].l||a[0].l!=field(o,"view")||
     !nwindowIsValid(nwindowGetDefault())){
   jni_throw("java/lang/IllegalArgumentException","Unsupported content view");return jv_none();

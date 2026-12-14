@@ -9,7 +9,7 @@
 #define PNG_UNCOMPRESS uncompress
 typedef uLongf PngLen;
 #else
-#include "miniz.h"
+#include <miniz/miniz.h>
 #define PNG_CRC mz_crc32
 #define PNG_UNCOMPRESS mz_uncompress
 typedef mz_ulong PngLen;

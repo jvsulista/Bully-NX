@@ -4,20 +4,31 @@
 #include "bully_hal_context.h"
 #include "bully_hal_prefs.h"
 #include "bully_hal_atlas.h"
+#include "bully_hal_layout.h"
 #include "bully_app_info.h"
 #include "rt_window.h"
 #include "util.h"
 #include <string.h>
 #define HAL "com/rockstargames/hal/ActivityWrapper"
-static JObj *activity,*context,*atlas;
+static JObj *activity,*context,*atlas,*layout;
+int bully_jni_exception_pending(void);
 int bully_hal_context_prepare(JObj *a){
  if(activity||!a||!jni_is(a,"android/app/Activity"))return -1;
  JMethod *get=jni_method(jni_class("android/app/Activity"),"getApplicationContext","()Landroid/content/Context;",0);
  JObj *c=jni_call(a,get,NULL).l;
  if(!c||!jni_is(c,"android/content/Context")){jni_release(c);return -2;}
- if(bully_hal_prefs_init(a)){jni_release(c);return -3;}
+ JObj *root=bully_hal_layout_new(a);
+ if(!root){jni_release(c);return -5;}
+ jni_set_field(a,"bullyRootLayout",jv_l(root),1);
+ JMethod *set=jni_method(jni_class("android/app/Activity"),"setContentView","(Landroid/view/View;)V",0);
+ jvalue arg[]={jv_l(root)};
+ if(!set){jni_release(root);jni_release(c);return -6;}
+ jni_call(a,set,arg);
+ if(bully_jni_exception_pending()||jni_get_field(a,"bullyContentView").l!=root){jni_release(root);jni_release(c);return -7;}
+ if(bully_hal_prefs_init(a)){jni_release(root);jni_release(c);return -3;}
  atlas=bully_atlas_cache_new();
- if(!atlas){jni_release(c);return -4;}
+ if(!atlas){jni_release(root);jni_release(c);return -4;}
+ layout=root;
  activity=jni_retain(a);context=c;
  debugPrintf("[hal-context] actual activity and application context available; local prefs loaded\n");
  log_flush_ring();return 0;
@@ -26,6 +37,7 @@ jvalue bully_j_hal_context(JObj *o,const jvalue *a,const JMethod *m){
  (void)o;(void)a;const char *n=m->name;
  if(!strcmp(n,"getInstance"))return jv_l(jni_singleton(HAL));
  if(!activity||!context){jni_throw("java/lang/IllegalStateException","HAL activity context unavailable");return jv_none();}
+ if(!strcmp(n,"getLayout"))return jv_l(jni_retain(layout));
  if(!strcmp(n,"getTextureAtlasCache"))return jv_l(jni_retain(atlas));
  if(!strcmp(n,"getActivity"))return jv_l(jni_retain(activity));
  if(!strcmp(n,"getApplicationContext"))return jv_l(jni_retain(context));
