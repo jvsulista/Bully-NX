@@ -26,6 +26,7 @@ jobs:
       - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_lib_path.c engine/source/bully_lib_path.c -o /tmp/test_lib_path && /tmp/test_lib_path
       - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_boot_sequence.c engine/source/bully_boot_sequence.c -o /tmp/test_boot_sequence && /tmp/test_boot_sequence
       - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_manifest.c engine/source/bully_manifest.c -o /tmp/test_manifest && /tmp/test_manifest
+      - run: cc -std=c11 -Wall -Wextra -Werror -Iengine/source tests/test_egl_attrs.c engine/source/bully_egl_attrs.c -o /tmp/test_egl_attrs && /tmp/test_egl_attrs
       - run: python3 -m py_compile tools/prepare-port-io.py tools/prepare-port-jni.py tools/prepare-port-log.py
       - run: bash -n tools/build-game.sh && bash -n tools/check-game-objects.sh
   engine-audit:
@@ -40,9 +41,3 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - run: bash tools/check-game-objects.sh
-      - uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
-        with:
-          name: Bully-NX-V0.109-teste-ARM32
-          path: dist/
-          if-no-files-found: error
-          retention-days: 14

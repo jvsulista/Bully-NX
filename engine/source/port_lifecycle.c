@@ -5,6 +5,7 @@
 #include "bully_java_files.h"
 #include "bully_app_info.h"
 #include "bully_display.h"
+#include "bully_java_egl.h"
 #include <unistd.h>
 #include "rt_cfg.h"
 #include "watchdog.h"
@@ -89,6 +90,22 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"javax/microedition/khronos/egl/EGL10","eglChooseConfig","(Ljavax/microedition/khronos/egl/EGLDisplay;[I[Ljavax/microedition/khronos/egl/EGLConfig;I[I)Z",bully_j_egl},
+  {"javax/microedition/khronos/egl/EGL10","eglCreateContext","(Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLConfig;Ljavax/microedition/khronos/egl/EGLContext;[I)Ljavax/microedition/khronos/egl/EGLContext;",bully_j_egl},
+  {"javax/microedition/khronos/egl/EGL10","eglCreateWindowSurface","(Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLConfig;Ljava/lang/Object;[I)Ljavax/microedition/khronos/egl/EGLSurface;",bully_j_egl},
+  {"javax/microedition/khronos/egl/EGL10","eglDestroyContext","(Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLContext;)Z",bully_j_egl},
+  {"javax/microedition/khronos/egl/EGL10","eglDestroySurface","(Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLSurface;)Z",bully_j_egl},
+  {"javax/microedition/khronos/egl/EGL10","eglGetConfigAttrib","(Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLConfig;I[I)Z",bully_j_egl},
+  {"javax/microedition/khronos/egl/EGL10","eglGetDisplay","(Ljava/lang/Object;)Ljavax/microedition/khronos/egl/EGLDisplay;",bully_j_egl},
+  {"javax/microedition/khronos/egl/EGL10","eglGetError","()I",bully_j_egl},
+  {"javax/microedition/khronos/egl/EGL10","eglInitialize","(Ljavax/microedition/khronos/egl/EGLDisplay;[I)Z",bully_j_egl},
+  {"javax/microedition/khronos/egl/EGL10","eglMakeCurrent","(Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLSurface;Ljavax/microedition/khronos/egl/EGLSurface;Ljavax/microedition/khronos/egl/EGLContext;)Z",bully_j_egl},
+  {"javax/microedition/khronos/egl/EGL10","eglQuerySurface","(Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLSurface;I[I)Z",bully_j_egl},
+  {"javax/microedition/khronos/egl/EGL10","eglSwapBuffers","(Ljavax/microedition/khronos/egl/EGLDisplay;Ljavax/microedition/khronos/egl/EGLSurface;)Z",bully_j_egl},
+  {"javax/microedition/khronos/egl/EGL10","eglTerminate","(Ljavax/microedition/khronos/egl/EGLDisplay;)Z",bully_j_egl},
+  {"javax/microedition/khronos/egl/EGLContext","getEGL","()Ljavax/microedition/khronos/egl/EGL;",bully_j_egl},
+  {"javax/microedition/khronos/egl/EGLContext","getGL","()Ljavax/microedition/khronos/opengles/GL;",bully_j_egl},
+  {"javax/microedition/khronos/opengles/GL11","glGetString","(I)Ljava/lang/String;",bully_j_egl},
   {"android/content/Context","getSystemService","(Ljava/lang/String;)Ljava/lang/Object;",bully_j_window_manager},
   {"android/app/Activity","getWindowManager","()Landroid/view/WindowManager;",bully_j_window_manager},
   {"android/app/Activity","getWindow","()Landroid/view/Window;",bully_j_window},
@@ -144,8 +161,17 @@ const JMethodDef jni_method_defs[]={
   {"java/io/File","getPath","()Ljava/lang/String;",file_path},
   {0}
 };
-const JFieldDef jni_field_defs[]={{0}};
+const JFieldDef jni_field_defs[]={
+  {"javax/microedition/khronos/egl/EGL10","EGL_DEFAULT_DISPLAY",bully_j_egl_constant,0,NULL},
+  {"javax/microedition/khronos/egl/EGL10","EGL_NO_DISPLAY",bully_j_egl_constant,0,NULL},
+  {"javax/microedition/khronos/egl/EGL10","EGL_NO_CONTEXT",bully_j_egl_constant,0,NULL},
+  {"javax/microedition/khronos/egl/EGL10","EGL_NO_SURFACE",bully_j_egl_constant,0,NULL},
+  {0}
+};
 const char *const jni_class_supers[][2]={
+  {"javax/microedition/khronos/egl/EGL10","javax/microedition/khronos/egl/EGL"},
+  {"javax/microedition/khronos/opengles/GL11","javax/microedition/khronos/opengles/GL10"},
+  {"javax/microedition/khronos/opengles/GL10","javax/microedition/khronos/opengles/GL"},
   {"android/app/Application","android/content/ContextWrapper"},
   {"android/content/pm/ApplicationInfo","android/content/pm/PackageItemInfo"},
   {"android/content/res/AssetManager$AssetInputStream","java/io/InputStream"},
