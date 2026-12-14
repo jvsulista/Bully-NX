@@ -2,6 +2,7 @@
  * enabled until real methods have been implemented. */
 #include "jni.h"
 #include "bully_java_assets.h"
+#include "bully_java_files.h"
 #include <unistd.h>
 #include "rt_cfg.h"
 #include "watchdog.h"
@@ -86,6 +87,17 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"java/io/File","<init>","(Ljava/lang/String;)V",bully_j_file_ctor},
+  {"java/io/File","<init>","(Ljava/lang/String;Ljava/lang/String;)V",bully_j_file_ctor},
+  {"java/io/File","<init>","(Ljava/io/File;Ljava/lang/String;)V",bully_j_file_ctor},
+  {"java/io/File","getName","()Ljava/lang/String;",bully_j_file_name},
+  {"java/io/File","getParentFile","()Ljava/io/File;",bully_j_file_parent},
+  {"java/io/File","getAbsoluteFile","()Ljava/io/File;",bully_j_file_absolute},
+  {"java/io/File","list","()[Ljava/lang/String;",bully_j_file_list},
+  {"java/io/File","listFiles","()[Ljava/io/File;",bully_j_file_list},
+  {"java/io/File","mkdir","()Z",bully_j_file_mkdir},
+  {"java/io/File","mkdirs","()Z",bully_j_file_mkdir},
+  {"java/io/File","toString","()Ljava/lang/String;",file_path},
   {"android/content/res/AssetManager","open","(Ljava/lang/String;)Ljava/io/InputStream;",bully_j_open_asset},
   {"android/content/res/AssetManager$AssetInputStream","read","()I",bully_j_stream_read},
   {"android/content/res/AssetManager$AssetInputStream","read","([B)I",bully_j_stream_read},
@@ -109,7 +121,7 @@ const JMethodDef jni_method_defs[]={
   {"android/content/Context","getObbDir","()Ljava/io/File;",obb_dir},
   {"android/content/Context","getCacheDir","()Ljava/io/File;",cache_dir},
   {"android/content/Context","getExternalFilesDir","(Ljava/lang/String;)Ljava/io/File;",external_dir},
-  {"java/io/File","getAbsolutePath","()Ljava/lang/String;",file_path},
+  {"java/io/File","getAbsolutePath","()Ljava/lang/String;",bully_j_file_absolute},
   {"java/io/File","getPath","()Ljava/lang/String;",file_path},
   {0}
 };
