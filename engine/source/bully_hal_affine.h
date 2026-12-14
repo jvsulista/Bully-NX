@@ -11,7 +11,7 @@ static inline int ha_inverse_point(HalAffine m,float x,float y,float *u,float *v
  float det=m.a*m.d-m.b*m.c;if(!isfinite(det)||fabsf(det)<1e-8f)return 0;
  x-=m.x;y-=m.y;*u=(m.d*x-m.c*y)/det;*v=(-m.b*x+m.a*y)/det;return isfinite(*u)&&isfinite(*v);
 }
-/* andScreen.setBounds receives the right-edge coordinate, unlike andView.
- * DEX: sub-float/2addr v7,v9 before invoking andView.setBounds. */
-static inline float ha_view_origin_x(int screen,float x,float width){return screen?x-width:x;}
+/* Java loading-layout origin; do not apply it to the entire retained tree.
+ * V0.127 hardware root x=-1280 caused the regression. */
+static inline float ha_loading_origin_x(float x,float width){return x-width;}
 #endif

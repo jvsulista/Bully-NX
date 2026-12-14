@@ -41,7 +41,7 @@ int bully_hal_input_poll(void){
  float dt=last&&now>=last?fminf((float)(now-last)/1e9f,.05f):0;last=now;
  BullyPad p={0};bully_gamepad_snapshot(&p);
  HidTouchScreenState t={0};int touching=hidGetTouchScreenStates(&t,1)>0&&t.count>0;
- float ox=x,oy=y;int oldvisible=visible;
+
  if(touching){x=clamp((float)t.touches[0].x*w/1280.f,w-1);y=clamp((float)t.touches[0].y*h/720.f,h-1);visible=1;}
  else{
   float dx=fabsf(p.axes[0])>.18f?p.axes[0]:0,dy=fabsf(p.axes[1])>.18f?p.axes[1]:0;
@@ -55,9 +55,9 @@ int bully_hal_input_poll(void){
  int activate=armed&&((touching&&!previous_touch)||((p.buttons&confirm)&&!(previous_buttons&confirm)));
  if(!(p.buttons&confirm)&&!touching)armed=1;
  previous_buttons=p.buttons;previous_touch=touching;
- if(x!=ox||y!=oy||visible!=oldvisible)bully_hal_views_invalidate();
+ /* Pointer motion is not a change to the original view tree. */
  if(!activate)return 0;
- visible=1;bully_hal_views_invalidate();
+ visible=1;
  JObj *button=bully_hal_views_hit_button(x,y,w,h);
  if(!button)return 0;
  jint handle=jni_get_field(button,"handle").i;

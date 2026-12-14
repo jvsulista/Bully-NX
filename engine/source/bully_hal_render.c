@@ -169,7 +169,7 @@ int bully_hal_render_frame(void){
  glUseProgram(program);glActiveTexture(GL_TEXTURE0);glUniform1i(sampler,0);
  glBindBuffer(GL_ARRAY_BUFFER,0);glEnableVertexAttribArray((GLuint)pos);glEnableVertexAttribArray((GLuint)uv);
  int drawn=bully_hal_views_draw(width,height);
- bully_hal_render_matrix(ha_identity());bully_hal_render_clip(0,0,width,height);bully_hal_cursor_draw();
+ bully_hal_render_matrix(ha_identity());bully_hal_render_clip(0,0,width,height);
  glDisableVertexAttribArray((GLuint)pos);glDisableVertexAttribArray((GLuint)uv);glDisable(GL_SCISSOR_TEST);
  if(!eglSwapBuffers(display,surface)){debugPrintf("[hal-render] swap failed 0x%x\n",eglGetError());log_flush_ring();return -1;}
  ++frames;

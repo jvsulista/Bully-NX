@@ -160,15 +160,18 @@ static jvalue view_call(JObj *o,const jvalue *a,const JMethod *m){
   int screen=jni_is(o,HAL "andScreen");
   for(int i=0;i<6;i++){
    float value=a[i].f;
-   if(i==0)value=ha_view_origin_x(screen,value,a[2].f);
+   /* The retained tree uses the native screen origin. Applying the Java
+    * andScreen loading-layout offset to the whole tree hid the first root
+    * at -1280 on hardware. Keep that offset only for the loading layout. */
    if((i==2||i==3)&&value<0)value=600.0f;
    field_float(o,keys[i],value);
   }
   if(screen){
-   field_float(o,"px",ha_view_origin_x(1,a[0].f,a[2].f));
+   field_float(o,"px",ha_loading_origin_x(a[0].f,a[2].f));
    field_float(o,"py",a[1].f);field_float(o,"pw",a[2].f);field_float(o,"ph",a[3].f);
   }
   field_int(o,"boundsSet",1);
+  if(screen){static unsigned changes;if(++changes<=16||changes%256==0){debugPrintf("[hal-geometry] screen bounds handle=%d x=%.1f y=%.1f w=%.1f h=%.1f loadingX=%.1f\n",jni_get_field(o,"handle").i,a[0].f,a[1].f,a[2].f,a[3].f,a[0].f-a[2].f);log_flush_ring();}}
   return jv_none();
  }
  if(!strcmp(n,"setBackgroundColour")||!strcmp(n,"setTextColour")){
@@ -317,6 +320,7 @@ static int draw_view(JObj *o,HalAffine parent,Clip screen,Clip clip,float parent
  return count;
 }
 static int previous_visible=-1;
+static unsigned empty_dumps;
 static void geometry(JObj *o,int level,int *budget){
  ViewTree *t=tree(o);if(!t||level>2||*budget<=0)return;--*budget;
  debugPrintf("[hal-geometry] level=%d handle=%d bounds=(%.1f,%.1f %.1fx%.1f) alpha=%.2f hidden=%d clip=%d children=%u transform=%d\n",
@@ -327,7 +331,7 @@ int bully_hal_views_draw(int width,int height){
  mutexLock(&view_lock);int limit=1024;
  Clip screen={0,0,(float)width,(float)height};
  int n=0;for(unsigned i=0;i<root_count;i++)n+=draw_view(roots[i],ha_identity(),screen,screen,1,0,&limit);
- if(n==0&&previous_visible!=0){int budget=24;debugPrintf("[hal-geometry] no visible views; roots=%u\n",root_count);for(unsigned i=0;i<root_count;i++)geometry(roots[i],0,&budget);log_flush_ring();}
+ if((previous_visible<0||previous_visible!=n)&&empty_dumps<12){int budget=24;debugPrintf("[hal-geometry] visible=%d previous=%d roots=%u\n",n,previous_visible,root_count);for(unsigned i=0;i<root_count;i++)geometry(roots[i],0,&budget);++empty_dumps;log_flush_ring();}
  previous_visible=n;dirty=0;mutexUnlock(&view_lock);return n;
 }
 void bully_hal_views_invalidate(void){mutexLock(&view_lock);dirty=1;mutexUnlock(&view_lock);}
