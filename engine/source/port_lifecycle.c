@@ -11,6 +11,7 @@
 #include "bully_activity_service.h"
 #include "bully_hal_prefs.h"
 #include "bully_hal_context.h"
+#include "bully_hal_atlas.h"
 #include <unistd.h>
 #include "rt_cfg.h"
 #include "watchdog.h"
@@ -95,6 +96,16 @@ static jvalue file_stat(JObj *o,const jvalue *a,const JMethod *m) {
   return jv_z(ok);
 }
 const JMethodDef jni_method_defs[]={
+  {"com/rockstargames/hal/TextureAtlas","setParameters","(Ljava/lang/String;IF)V",bully_j_atlas},
+  {"com/rockstargames/hal/TextureAtlas","getBitmap","()Landroid/graphics/Bitmap;",bully_j_atlas},
+  {"com/rockstargames/hal/TextureAtlas","loadImage","()Landroid/graphics/Bitmap;",bully_j_atlas},
+  {"com/rockstargames/hal/TextureAtlas","loadImage","(Z)Landroid/graphics/Bitmap;",bully_j_atlas},
+  {"com/rockstargames/hal/TextureAtlasCache","get","(Ljava/lang/Object;)Ljava/lang/Object;",bully_j_atlas},
+  {"com/rockstargames/hal/TextureAtlasCache","evictAll","()V",bully_j_atlas},
+  {"android/graphics/Bitmap","getWidth","()I",bully_j_bitmap},
+  {"android/graphics/Bitmap","getHeight","()I",bully_j_bitmap},
+  {"android/graphics/Bitmap","getByteCount","()I",bully_j_bitmap},
+  {"com/rockstargames/hal/ActivityWrapper","getTextureAtlasCache","()Lcom/rockstargames/hal/TextureAtlasCache;",bully_j_hal_context},
   {"com/rockstargames/hal/andSecureData","Init","(Landroid/content/Context;)V",bully_j_hal_prefs},
   {"com/rockstargames/hal/andSecureData","Save","()V",bully_j_hal_prefs},
   {"com/rockstargames/hal/andSecureData","GetBool","(Ljava/lang/String;)Z",bully_j_hal_prefs},
