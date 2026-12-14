@@ -52,7 +52,7 @@ jobs:
       - run: bash tools/check-game-objects.sh
       - uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
-          name: Bully-NX-V0.130-teste-ARM32
+          name: Bully-NX-V0.131-teste-ARM32
           path: dist/
           retention-days: 14
           if-no-files-found: error
