@@ -8,6 +8,7 @@
 #include "imports.h"
 #include "util.h"
 #include "bully_stage.h"
+#include "bully_elf_guard.h"
 #include "rt_boot.h"
 
 typedef struct {
@@ -56,9 +57,11 @@ static int verify_local(const char *path,const BullyModule *m) {
   unsigned loads=0;
   uint8_t *bytes=rt_read_whole(path,&n);
   int rc=bytes?bully_stage_verify(bytes,n,&span,&loads):-1;
+  unsigned relocs=0;
+  if(!rc) rc=bully_elf_guard(bytes,n,&relocs);
   free(bytes);
   if(rc) return rc;
-  debugPrintf("[bully] %s: %u segments, %lu bytes\n",m->name,loads,(unsigned long)span);
+  debugPrintf("[bully] %s: %u segments, %lu bytes, %u validated relocation records\n",m->name,loads,(unsigned long)span,relocs);
   return 0;
 }
 int port_load(const char *apk) {
