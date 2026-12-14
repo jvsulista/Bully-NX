@@ -12,6 +12,7 @@
 #include "bully_obb.h"
 #include "bully_init_guard.h"
 #include "bully_dependencies.h"
+#include "bully_wrapper.h"
 #include "rt_boot.h"
 
 typedef struct {
@@ -67,7 +68,10 @@ static int verify_local(const char *path,const BullyModule *m,uint32_t *deps) {
   if(!rc){
     rc=bully_init_guard(bytes,n,&init);
     debugPrintf("[bully] %s: dynamic constructors=%u; section constructors=%u; check=%d\n",m->name,init.dynamic_count,init.section_count,rc);
-    if(rc==1) debugPrintf("[bully] refusing section-based initialization: PT_DYNAMIC and .init_array disagree\n");
+    if(rc==1 && !strcmp(m->name,"libBully.so") && !bully_wrapper_verify(bytes,n,init.dynamic_address,init.dynamic_count,init.section_address,init.section_count)) {
+      debugPrintf("[bully] verified JNI_OnLoad delegated constructor table; never run .init_array separately\n");
+      rc=0;
+    } else if(rc==1) debugPrintf("[bully] refusing unknown constructor discrepancy\n");
   }
   free(bytes);
   if(rc) return rc;
@@ -123,6 +127,27 @@ int port_load(const char *apk) {
   debugPrintf("[bully] unresolved relocation sites: %d\n",missing);
   if(missing) return -1;
   so_module *game=&modules[2].image;
+  /* Existing JNI_OnLoad owns the array. Do not use section-based initialization for libBully.so. */
+  game->init_on_dlopen=0;
+  /* Validate the relocated table in the staging buffer, before executable mapping. */
+  if(game->load_size<0xb203ccu+558u*4u)return -1;
+  const uint32_t *init=(const uint32_t*)((const unsigned char*)game->load_base+0xb203ccu);
+  uintptr_t bias=(uintptr_t)game->load_virtbase;
+  for(unsigned i=0;i<558;i++){
+    uint32_t target=init[i];
+    if(!target||target==UINT32_MAX)continue;
+    uintptr_t addr=(uintptr_t)(target&~1u);
+    if(addr<bias)return -1;
+    uintptr_t off=addr-bias;
+    int executable=0;
+    for(int j=0;j<game->phnum;j++){
+      const Elf32_Phdr *p=&game->phdr[j];
+      if(p->p_type==PT_LOAD&&(p->p_flags&PF_X)&&off>=p->p_vaddr&&(uint64_t)off+2<=(uint64_t)p->p_vaddr+p->p_memsz)executable=1;
+    }
+    if(!executable)return -1;
+  }
+  debugPrintf("[bully] relocated delegated constructor targets validated\n");
+  /* Guest code remains disabled until real plugin memory patch handling and JNI lifecycle are available. */
   if(!so_try_find_addr_rx(game,"JNI_OnLoad") ||
      !so_try_find_addr_rx(game,"Java_com_rockstargames_hal_ActivityWrapper_main")) return -1;
 #endif
