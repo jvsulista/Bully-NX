@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <unistd.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 
 const BpEntry *bp_get(const BpStore *s,const char *key){
  if(!s||!key||s->count>BP_MAX)return NULL;
@@ -51,10 +52,32 @@ int bp_load(BpStore *s,const char *path){
  done:
  free(tmp);fclose(f);return rc;
 }
+/* Android creates SharedPreferences directories lazily. The port must do
+ * the same on the real SD filesystem, without replacing existing files. */
+static int ensure_parent(const char *path){
+ char dir[1024];size_t n=strlen(path);
+ if(n>=sizeof dir){errno=ENAMETOOLONG;return -1;}
+ memcpy(dir,path,n+1);
+ char *last=strrchr(dir,'/');if(!last||last==dir)return 0;*last=0;
+ char *start=strchr(dir,':');start=start?start+1:dir;
+ if(*start=='/')start++;
+ for(char *p=start;;p++){
+  if(*p!='/'&&*p!=0)continue;
+  char end=*p;*p=0;
+  if(p>start&&mkdir(dir,0700)){
+   if(errno!=EEXIST)return -1;
+   struct stat st;if(stat(dir,&st))return -1;
+   if(!S_ISDIR(st.st_mode)){errno=ENOTDIR;return -1;}
+  }
+  *p=end;if(!end)break;
+ }
+ return 0;
+}
 int bp_save(const BpStore *s,const char *path){
- if(!s||!path||s->count>BP_MAX)return -1;
+ if(!s||!path||s->count>BP_MAX){errno=EINVAL;return -1;}
  char tmp[1024];int n=snprintf(tmp,sizeof tmp,"%s.tmp",path);
- if(n<0||(size_t)n>=sizeof tmp)return -1;
+ if(n<0||(size_t)n>=sizeof tmp){errno=ENAMETOOLONG;return -1;}
+ if(ensure_parent(path))return -1;
  FILE *f=fopen(tmp,"wb");if(!f)return -1;
  int rc=fwrite("BP01",1,4,f)!=4||write32(f,s->count);
  for(unsigned i=0;i<s->count&&!rc;i++){
@@ -63,9 +86,11 @@ int bp_save(const BpStore *s,const char *path){
   rc=write32(f,e->kind)||write32(f,(uint32_t)k)||write32(f,e->bits)||write32(f,(uint32_t)v)||
      fwrite(e->key,1,k,f)!=k||fwrite(e->text,1,v,f)!=v;
  }
- if(!rc&&(fflush(f)||fsync(fileno(f))))rc=-1;
- if(fclose(f))rc=-1;
- if(!rc&&rename(tmp,path))rc=-1;
- if(rc)remove(tmp);
+ int saved=rc?(errno?errno:EIO):0;
+ if(!rc&&fflush(f)){rc=-1;saved=errno;}
+ if(!rc&&fsync(fileno(f))){rc=-1;saved=errno;}
+ if(fclose(f)&&!rc){rc=-1;saved=errno;}
+ if(!rc&&rename(tmp,path)){rc=-1;saved=errno;}
+ if(rc){remove(tmp);errno=saved?saved:EIO;}
  return rc?-1:0;
 }
