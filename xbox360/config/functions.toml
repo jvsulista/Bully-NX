@@ -78,3 +78,6 @@
 [functions."0x82879E00"]
 [functions."0x82879DDC"]
 [functions."0x82879E1C"]
+
+# V0.65 hardware fatal after extended story/loading execution, virtual table at 0x82033548.
+[functions."0x823D38F8"]
