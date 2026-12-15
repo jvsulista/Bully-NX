@@ -3,3 +3,5 @@
 # Conditional tail branch from 0x821E08AC. Real body decoded as li r3,1; blr.
 # Regeneration emits a conditional call and return without the prior REX_FATAL.
 [functions."0x821E0864"]
+# V0.52 hardware fatal: validated real initialization wrapper, tail target 0x8269C3D0.
+[functions."0x82B6AB50"]
