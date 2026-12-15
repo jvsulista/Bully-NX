@@ -81,3 +81,7 @@
 
 # V0.65 hardware fatal after extended story/loading execution, virtual table at 0x82033548.
 [functions."0x823D38F8"]
+
+# V0.68 hardware fatal during story. Preserve original interior entry.
+[functions."0x82410D88"]
+[functions."0x82410DE0"]

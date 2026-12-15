@@ -1,0 +1,173 @@
+--- a/src/x360/deko/destinos.cpp
++++ b/src/x360/deko/destinos.cpp
+@@ -126,14 +126,14 @@
+                      "texturas). Si un fotograma no cabe se envia y sigue en la siguiente ranura")
+     .range(8, 128)
+     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+-REXCVAR_DEFINE_INT32(nfsmw_dk_perfil_gpu_s, 20, "NFSMW",
++REXCVAR_DEFINE_INT32(nfsmw_dk_perfil_gpu_s, 0, "NFSMW",
+                      "deko3d: cada cuantos segundos se mide un fotograma dibujo a dibujo en la GPU (una marca de tiempo "
+                      "antes y despues de cada dibujo; ese fotograma va algo mas lento) para el informe de pases y "
+                      "shaders mas caros. 0 = nunca");
+ REXCVAR_DEFINE_BOOL(nfsmw_dk_perfil_barrera, true, "NFSMW",
+                     "deko3d: en el fotograma medido, el primer dibujo de cada pase se mide despues de que la GPU acabe "
+                     "todo lo anterior (una barrera completa), para no contarle trabajo ajeno (copias, borrados, esperas)");
+-REXCVAR_DEFINE_BOOL(nfsmw_dk_perfil_variantes, true, "NFSMW",
++REXCVAR_DEFINE_BOOL(nfsmw_dk_perfil_variantes, false, "NFSMW",
+                     "deko3d: en el fotograma medido, los dibujos a pantalla completa con texturas que se pueden repetir "
+                     "se dibujan ademas con el sampler 0, con texturas vacias de 1x1 y escribiendo solo el destino 0, "
+                     "antes de su copia real: que parte de su coste es el muestreo, la lectura o la salida");
+@@ -1558,6 +1558,50 @@
+   return &nueva;
+ }
+ 
++
++// Bully uses a 2x2 predicated 4x-MSAA layout. The guest resolves four
++// 640-pixel regions into one 1280x720 tiled texture, with a 384/336 row split.
++// Older code treated each address offset as a new 1280x720 image.
++// Accept only this observed geometry, exact format, and an already-written root.
++template <typename Map>
++auto BullyCuadrante(Map& resueltas, uint32_t& base, uint32_t& dx, uint32_t& dy,
++                   uint32_t pitch, uint32_t pitch_destino, uint32_t alto_destino,
++                   uint32_t muestras, uint32_t ancho, uint32_t alto,
++                   uint32_t formato, bool intercambio, bool profundidad)
++    -> typename Map::mapped_type* {
++  if (pitch != 640 || pitch_destino != 1280 || alto_destino != 720 ||
++      muestras != 2 || ancho != 640 || (alto != 384 && alto != 336) ||
++      dx != 0 || dy != 0 || (profundidad ? (formato != 22 && formato != 23) : formato != 6)) {
++    return nullptr;
++  }
++  const uint32_t fila = alto == 336 ? 384u : 0u;
++  // For the lower-right tile prefer the combined offset, not the adjacent
++  // horizontal/vertical alias. For the top-right, only x=640 is possible.
++  const uint32_t columnas[] = {640, 0};
++  for (uint32_t columna : columnas) {
++    if (!columna && !fila) continue;
++    const uint32_t offset = uint32_t(DesplazamientoMosaico2D(
++        int32_t(columna), int32_t(fila), pitch_destino, 2));
++    if (!offset || base < offset) continue;
++    auto it = resueltas.find(base - offset);
++    if (it == resueltas.end()) continue;
++    auto& r = it->second;
++    if (!r.escrita || r.imagen.ancho != 1280 || r.imagen.alto != 720 ||
++        r.imagen.profundidad != profundidad || r.formato_guest != formato ||
++        r.imagen.intercambio_rb != intercambio) continue;
++    base -= offset;
++    dx = columna;
++    dy = fila;
++    static unsigned avisos = 0;
++    if (avisos++ < 12) {
++      REXLOG_INFO("[bully-tiles] root {:08X}, tile {}x{} at {},{} depth={}",
++                  base, ancho, alto, dx, dy, profundidad);
++    }
++    return &r;
++  }
++  return nullptr;
++}
++
+ // Predicated tiling (Halo 3): the frame is drawn in bands of EDRAM and each band is resolved into its rows of one
+ // texture, with the destination base moved down to the band and the height left below it as the destination height
+ // (640, then 480, 320, 160). A base a whole number of 32-row tile rows below a texture resolved from its top, of the
+@@ -1856,7 +1900,11 @@
+       const uint32_t ancho_textura =
+           x0 == 0 && ancho_resolve < pitch_destino && ancho_resolve + 32 > pitch_destino ? ancho_resolve : pitch_destino;
+       uint32_t filas_banda = 0;
+-      if (formato_destino != 36 && (resuelta = BandaDe(base_resuelta, ancho_textura, alto_destino, pitch_destino, false, filas_banda))) {
++      resuelta = BullyCuadrante(resueltas_, base_resuelta, dx, dy, pitch, pitch_destino,
++                                alto_destino, muestras, ancho_resolve, uint32_t(y1 - y0),
++                                formato_destino, bool((info_destino >> 24) & 1), false);
++      if (!resuelta && formato_destino != 36 &&
++          (resuelta = BandaDe(base_resuelta, ancho_textura, alto_destino, pitch_destino, false, filas_banda))) {
+         dy += filas_banda;  // base_resuelta is now the texture's own
+       }
+       if (!resuelta) {
+@@ -2242,7 +2290,7 @@
+   const uint32_t base =
+       (reg.rb_copy_dest_base + uint32_t(DesplazamientoMosaico2D(int32_t(base_x), int32_t(base_y), pitch_destino, 2))) &
+       0x1FFFFFFF;
+-  const uint32_t dx = uint32_t(x0) - base_x;
++  uint32_t dx = uint32_t(x0) - base_x;
+   uint32_t dy = uint32_t(y0) - base_y;
+   const uint32_t formato_textura = ((info >> 16) & 0x1) ? 23 : 22;  // k_24_8_FLOAT : k_24_8
+   // Its width as for color (the pitch is padded to 32 texels; see Copiar).
+@@ -2250,11 +2298,16 @@
+   const uint32_t ancho_textura =
+       x0 == 0 && ancho_resolve < pitch_destino && ancho_resolve + 32 > pitch_destino ? ancho_resolve : pitch_destino;
+   uint32_t base_textura = base, filas_banda = 0;
+-  Resuelta* resuelta = BandaDe(base_textura, ancho_textura, alto_destino, pitch_destino, true, filas_banda);
+-  if (resuelta) {
+-    dy += filas_banda;
+-  } else {
+-    resuelta = ObtenerResuelta(base, ancho_textura, alto_destino, formato_textura, false, true);
++  Resuelta* resuelta = BullyCuadrante(resueltas_, base_textura, dx, dy, pitch, pitch_destino,
++                                      alto_destino, muestras, ancho_resolve, uint32_t(y1 - y0),
++                                      formato_textura, false, true);
++  if (!resuelta) {
++    resuelta = BandaDe(base_textura, ancho_textura, alto_destino, pitch_destino, true, filas_banda);
++    if (resuelta) {
++      dy += filas_banda;
++    } else {
++      resuelta = ObtenerResuelta(base, ancho_textura, alto_destino, formato_textura, false, true);
++    }
+   }
+   if (!resuelta) {
+     return;
+@@ -2288,11 +2341,11 @@
+   if (sin_copia && entero && (borrara || REXCVAR_GET(nfsmw_nativo_intercambiar_sin_borrado))) {
+     IntercambiarImagenes(*profundidad, resuelta->imagen);
+     profundidad->contenido_invalido = true;  // its content is in the texture now
+-    profundidad->resuelta_base = base;
++    profundidad->resuelta_base = base_textura;
+     resuelta->escrita = true;
+     ++resuelta->imagen.version;
+-    SombraMinimoResueltaEscrita(base);
+-    SombraMinimoTrasIntercambio(*profundidad, base, borrara);
++    SombraMinimoResueltaEscrita(base_textura);
++    SombraMinimoTrasIntercambio(*profundidad, base_textura, borrara);
+     return;
+   }
+   SombraMinimoCopiaDesde(*profundidad);
+@@ -2312,7 +2365,7 @@
+   }
+   resuelta->escrita = true;
+   ++resuelta->imagen.version;
+-  SombraMinimoResueltaEscrita(base);
++  SombraMinimoResueltaEscrita(base_textura);
+   ++copias_;
+   OlvidarEstado();
+ }
+--- a/src/x360/deko/dibujos.cpp
++++ b/src/x360/deko/dibujos.cpp
+@@ -754,7 +754,11 @@
+     // Only the large ones (Halo 3's menu G-buffer, 2320 samples wide): where shading every sample cost the most. The
+     // small 4x passes of the game (effects, 280-600 pixels) stay in sample space.
+     for (uint32_t i = 0; i < 5; ++i) {
+-      pase_ms |= claves[i] && ((claves[i] >> 20) & 0x3) == 2 && (claves[i] & 0xFFFF) >= 1600;
++      pase_ms |= claves[i] && ((claves[i] >> 20) & 0x3) == 2 && (claves[i] & 0xFFFF) >= 1280;
++    }
++    // Keep unsupported single-channel attachments in the proven sample-space path.
++    for (ImagenDk* imagen : imagenes) {
++      if (imagen && imagen->formato == DkImageFormat_R32_Float) pase_ms = false;
+     }
+     for (uint32_t i = 0; i < 5 && pase_ms; ++i) {
+       if (imagenes[i] && !(ms[i] = CompaneraMs(*imagenes[i]))) {
+--- a/src/filesystem/devices/host_path_file.cpp
++++ b/src/filesystem/devices/host_path_file.cpp
+@@ -173,7 +173,7 @@
+                      "medida de una carrera (56,6 MB) sin expulsiones; mas no compra nada.");
+ 
+ // Floor, in KB. At 4 MB it left out everything that is reread during a race (0.14-2.0 MB).
+-REXCVAR_DEFINE_INT32(nfsmw_io_rangos_min_kb, 64, "Filesystem",
++REXCVAR_DEFINE_INT32(nfsmw_io_rangos_min_kb, 16, "Filesystem",
+                      "Solo se cachean las lecturas de estos KB o mas. 256 = el punto donde la simulacion "
+                      "deja de ganar (con 128 suben las expulsiones y bajan los aciertos).");
+ 
+@@ -546,7 +546,7 @@
+ 
+   // LRU: evict the oldest until it fits. The entry just added has the highest use count, so it is
+   // never the one evicted.
+-  while (g_rangos_bytes > tope && g_rangos.size() > 1) {
++  while ((g_rangos_bytes > tope || g_rangos.size() > 2048) && g_rangos.size() > 1) {
+     size_t viejo = 0;
+     for (size_t i = 1; i < g_rangos.size(); ++i) {
+       if (g_rangos[i].uso < g_rangos[viejo].uso) {
