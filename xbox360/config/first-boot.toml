@@ -1,0 +1,4 @@
+# Bully360-NX V0.50 — first hardware test
+log_level = "info"
+log_async = false
+log_flush_interval = 1
