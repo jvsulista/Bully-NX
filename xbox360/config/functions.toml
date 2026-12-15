@@ -68,3 +68,6 @@
 
 # V0.62 hardware fatal immediately after opening Rockstar WMV.
 [functions."0x82876340"]
+
+# V0.63 hardware fatal after audio driver registration; referenced at 0x820FC4C0.
+[functions."0x8287E698"]
