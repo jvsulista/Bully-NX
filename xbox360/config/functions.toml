@@ -33,3 +33,7 @@
 [functions."0x82B896B0"]
 [functions."0x82B896E8"]
 [functions."0x82B89720"]
+
+# V0.56 hardware fatal during shader/asset initialization. Codegen merges
+# existing 0x8269AA24 into 0x8269AA10; retain old entry in incremental build.
+[functions."0x8269AA10"]
