@@ -71,3 +71,10 @@
 
 # V0.63 hardware fatal after audio driver registration; referenced at 0x820FC4C0.
 [functions."0x8287E698"]
+
+# V0.64 hardware fatal after loading and second audio client initialization.
+# Two missing targets in five shared virtual tables; preserve both interior entries.
+[functions."0x82879DB8"]
+[functions."0x82879E00"]
+[functions."0x82879DDC"]
+[functions."0x82879E1C"]
