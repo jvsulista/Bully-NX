@@ -22,3 +22,14 @@
 [functions."0x82B86C38"]
 [functions."0x82B86C50"]
 [functions."0x82B86D00"]
+
+# V0.55 hardware fatal 0x82B87C08; second contiguous .data initializer array
+# 0x82BF2664..0x82BF2AF4 (293 pointers), separated by two zero words.
+[functions."0x82B87C08"]
+[functions."0x82B892A0"]
+[functions."0x82B89568"]
+[functions."0x82B895A0"]
+[functions."0x82B89698"]
+[functions."0x82B896B0"]
+[functions."0x82B896E8"]
+[functions."0x82B89720"]
