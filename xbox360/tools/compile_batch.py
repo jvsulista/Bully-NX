@@ -28,7 +28,7 @@ def main():
     sources=[g/n for n in re.findall(r'\$\{CMAKE_CURRENT_LIST_DIR\}/([^\s]+\.cpp)',(g/'sources.cmake').read_text())]
     if not sources or len(set(sources))!=len(sources): p.error('invalid source manifest')
     cc=d/'devkitA64/bin/aarch64-none-elf-g++'
-    flags=['-std=c++23','-O1','-g0','-march=armv8-a','-mtune=cortex-a57','-mtp=soft','-fPIE','-D__SWITCH__','-D_GNU_SOURCE','-DSPDLOG_NO_TZ_OFFSET']
+    flags=['-std=c++23','-O1','-g0','-march=armv8-a','-mtune=cortex-a57','-mtp=soft','-ftls-model=local-exec','-fPIE','-D__SWITCH__','-D_GNU_SOURCE','-DSPDLOG_NO_TZ_OFFSET']
     flags+=['-I'+str(x) for x in (d/'libnx/include',s/'include',s/'switch_compat',s/'thirdparty/simde',s/'thirdparty/fmt/include',s/'thirdparty/spdlog/include',s/'thirdparty/xxHash')]
     common=hashlib.sha256(json.dumps(flags).encode())
     for f in [cc,*sorted(g.glob('*.h'))]: common.update(f.read_bytes())

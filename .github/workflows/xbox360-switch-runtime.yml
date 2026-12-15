@@ -34,6 +34,12 @@ jobs:
           printf '#include <switch.h>\n#include <expected>\nint probe(){std::expected<int,int> x=42;return *x;}\n' > /tmp/x360-arm64.cpp
           /opt/devkitpro/devkitA64/bin/aarch64-none-elf-g++ -std=c++23 -march=armv8-a -D__SWITCH__ -I/opt/devkitpro/libnx/include -c /tmp/x360-arm64.cpp -o /tmp/x360-arm64.o
           /opt/devkitpro/devkitA64/bin/aarch64-none-elf-readelf -h /tmp/x360-arm64.o
+          printf 'thread_local int a; thread_local long b; extern "C" int* pa(){return &a;} extern "C" long* pb(){return &b;}\n' > /tmp/x360-tls.cpp
+          /opt/devkitpro/devkitA64/bin/aarch64-none-elf-g++ -O1 -fPIC -mtp=soft -ftls-model=local-exec -c /tmp/x360-tls.cpp -o /tmp/x360-tls.o
+          /opt/devkitpro/devkitA64/bin/aarch64-none-elf-readelf -rW /tmp/x360-tls.o > /tmp/x360-tls.reloc
+          test "$(grep -c R_AARCH64_TLSLE_ADD_TPREL_HI12 /tmp/x360-tls.reloc)" -eq 2
+          test "$(grep -c R_AARCH64_TLSLE_ADD_TPREL_LO12_NC /tmp/x360-tls.reloc)" -eq 2
+          python3 xbox360/tools/audit_tls.py /tmp/x360-tls.o
       - name: Export local cross-compiler and source SDK (public dependencies only)
         run: |
           tar -czf devkita64-local.tar.gz -C /opt/devkitpro devkitA64 libnx tools
