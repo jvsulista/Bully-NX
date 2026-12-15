@@ -1,0 +1,13 @@
+[game]
+name = "Bully: Scholarship Edition"
+project = "Bully360NX"
+title_id = "5454081A"
+media_id = "0867AD86"
+sha256 = "4d84dfb366a07d562969b03b550f7cde4c436e59c4ca457f4c6ca1ad932b069e"
+size = 14987264
+image_base = 0x82000000
+entry_point = 0x828BE1A0
+version_raw = 1
+[dependencies]
+rexglue_sdk_nx = "678f3ff20ef4229b2653410da7e8328973b2f081"
+xbox360_nx = "f1384c619be7680feb55038a692469171b63d69c"

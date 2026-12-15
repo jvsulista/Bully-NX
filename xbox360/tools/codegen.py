@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Local-only codegen for a hash-pinned game, no upload."""
+import argparse
+from pathlib import Path
+import shutil
+import subprocess
+import tomllib
+from analyze_xex import inspect
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--game", type=Path, required=True)
+    p.add_argument("--project", type=Path, required=True)
+    p.add_argument("--rexglue", default="rexglue")
+    p.add_argument("--profile", type=Path, default=Path(__file__).resolve().parents[1]/"config/profile.toml")
+    a = p.parse_args()
+    game, out = a.game.resolve(), a.project.resolve()
+    xexes = [f for f in game.iterdir() if f.is_file() and f.name.casefold()=="default.xex"]
+    if len(xexes)!=1:
+        p.error("expected one Default.xex")
+    expected = tomllib.loads(a.profile.read_text())["game"]
+    actual = inspect(xexes[0])
+    for key in ("sha256","size","title_id","media_id","image_base","entry_point"):
+        if actual[key]!=expected[key]:
+            p.error("profile mismatch: "+key)
+    exe = shutil.which(a.rexglue)
+    if not exe:
+        p.error("ReXGlue host CLI unavailable")
+    if out.exists() or out in game.parents or game in out.parents:
+        p.error("use a new project directory outside game_root")
+    out.mkdir(parents=True)
+    exe = str(Path(exe).resolve())
+    def run(args, log):
+        with (out/log).open("wb") as f:
+            subprocess.run([exe,*args],cwd=out,stdout=f,stderr=subprocess.STDOUT,check=True)
+    run(["init","--project-name",expected["project"],"--xex-path",str(xexes[0]),
+         "--game-root",str(game),"--project-root",str(out)],"init.log")
+    manifests = list(out.glob("*_manifest.toml"))
+    if len(manifests)!=1:
+        raise RuntimeError("unexpected generated manifest layout")
+    run(["codegen",str(manifests[0])],"codegen.log")
+    units = list((out/"generated").rglob("*.cpp"))
+    if not units:
+        raise RuntimeError("no generated C++ files")
+    print("Generated units:",len(units),"; not a linked or playable build")
+
+if __name__=="__main__":
+    main()

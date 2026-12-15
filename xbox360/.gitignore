@@ -1,0 +1,10 @@
+game_root/
+generated/
+*.xex
+*.nro
+*.elf
+*.o
+*.rar
+*.iso
+*.log
+__pycache__/
