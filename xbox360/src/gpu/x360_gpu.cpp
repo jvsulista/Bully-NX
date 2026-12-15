@@ -1,4 +1,6 @@
 #include "x360_gpu.h"
+#include "constant_bank.h"
+#include <rex/x360/xenos.h>
 #include <array>
 #include <chrono>
 #include <filesystem>
@@ -45,6 +47,8 @@ class Processor final : public g::CommandProcessor {
   void ShutdownContext() override {
     renderer_.reset();
     last_vertex_ = {}; last_pixel_ = {};
+    constants_vs_ = {}; constants_ps_ = {};
+    dirty_constants_ = {0, 256, 0, 256};
     translated_.clear(); failed_.clear(); shaders_.clear();
   }
   g::Shader* LoadShader(g::xenos::ShaderType type, uint32_t, const uint32_t* raw, uint32_t count) override {
@@ -82,9 +86,13 @@ class Processor final : public g::CommandProcessor {
     draw.registros = register_file_->values; draw.vs = ve; draw.ps = pe;
     draw.vs_microcodigo = vs->ucode_data();
     draw.generacion_vs = vs_generation_;
-    // Conservative generation counts: recompute rather than reuse stale state.
-    draw.generacion_constantes_vs = draw.generacion_constantes_ps =
-        draw.generacion_fetch = draw.generacion_encuadre = ++draw_generation_;
+    // Compare complete guest float-constant banks, including unchanged writes.
+    // The renderer consumes the dirty intervals only after uploading them.
+    // Do not infer texture memory validity or viewport state from these counters.
+    draw.generacion_constantes_vs = constants_vs_.Update(draw.registros + x::kRegConstantesVs, dirty_constants_.data());
+    draw.generacion_constantes_ps = constants_ps_.Update(draw.registros + x::kRegConstantesPs, dirty_constants_.data() + 2);
+    draw.sucio_constantes = dirty_constants_.data();
+    draw.generacion_fetch = draw.generacion_encuadre = ++draw_generation_;
     return renderer_->Dibujar(draw);
   }
   bool IssueCopy() override {
@@ -131,6 +139,8 @@ class Processor final : public g::CommandProcessor {
     return result;
   }
   RecentTranslation last_vertex_, last_pixel_;
+  ConstantBank constants_vs_, constants_ps_;
+  std::array<uint32_t, 4> dirty_constants_{0, 256, 0, 256};
   using TranslationKey = std::tuple<bool, uint32_t, uint32_t, std::vector<uint32_t>>;
   const x::EntradaShader* Resolve(bool vertex, std::span<const uint32_t> words,
                                 uint32_t interpolators, uint32_t pixel_position) {

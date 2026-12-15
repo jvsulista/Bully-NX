@@ -88,3 +88,6 @@
 
 # V0.69 hardware fatal at 15:44:28, preserve real method body.
 [functions."0x824A0768"]
+
+# V0.70 earlier session fatal at 16:02:47.409; validate codegen before release.
+[functions."0x823FE490"]
