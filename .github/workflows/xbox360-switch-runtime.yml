@@ -5,7 +5,9 @@ on:
     paths:
       - '.github/workflows/xbox360-switch-runtime.yml'
       - 'xbox360/cmake/switch-devkitA64.cmake'
-      - 'xbox360/tools/patch_exception_slots.py'
+      - 'xbox360/tools/patch_*.py'
+      - 'xbox360/tools/integrate_sdk_v071.py'
+      - 'xbox360/patches/**'
       - 'xbox360/tools/audit_tls.py'
 permissions:
   contents: read
@@ -57,7 +59,7 @@ jobs:
       - name: Configure Switch runtime
         run: |
           python3 sdk/tools/switch_setup.py
-          python3 xbox360/tools/patch_exception_slots.py sdk
+          python3 xbox360/tools/integrate_sdk_v071.py sdk
           mkdir -p runtime-consumer
           printf '%s\n' 'cmake_minimum_required(VERSION 3.25)' 'project(x360_runtime LANGUAGES C CXX)' 'add_subdirectory("../sdk" rexglue-sdk)' > runtime-consumer/CMakeLists.txt
           export DEVKITPRO=/opt/devkitpro

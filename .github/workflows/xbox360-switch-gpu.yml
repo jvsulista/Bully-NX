@@ -4,6 +4,9 @@ on:
   push:
     paths:
       - '.github/workflows/xbox360-switch-gpu.yml'
+      - 'xbox360/patches/**'
+      - 'xbox360/tools/patch_*.py'
+      - 'xbox360/tools/integrate_sdk_v071.py'
       - 'xbox360/src/gpu/**'
       - 'xbox360/cmake/x360_gpu.cmake'
 permissions:
@@ -26,6 +29,7 @@ jobs:
           git -C sdk checkout 678f3ff20ef4229b2653410da7e8328973b2f081
           git -C sdk submodule update --init --recursive
           python3 sdk/tools/switch_setup.py
+          python3 xbox360/tools/integrate_sdk_v071.py sdk
           git -C sdk rev-parse HEAD > sdk-revision.txt
       - name: Checkout pinned Xenos GLSL translator
         run: |
