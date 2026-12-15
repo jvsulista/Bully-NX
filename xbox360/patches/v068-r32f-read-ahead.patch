@@ -1,0 +1,230 @@
+--- a/src/filesystem/devices/host_path_file.cpp
++++ b/src/filesystem/devices/host_path_file.cpp
+@@ -620,12 +620,6 @@
+   }
+   if (file_handle_ && kb > 0 && entry && entry->is_read_only() && !quiere_escribir) {
+-    const int64_t max = REXCVAR_GET(nfsmw_io_ventanas_max);
+-    if (g_ventanas_vivas.fetch_add(1, std::memory_order_relaxed) < max) {
+-      ventana_tam_ = static_cast<size_t>(kb) * 1024u;
+-      ventana_activa_ = true;
+-      ventana_contada_ = true;
+-    } else {
+-      g_ventanas_vivas.fetch_sub(1, std::memory_order_relaxed);
+-    }
++    // Do not occupy a slot until this handle actually makes a small read.
++    ventana_tam_ = static_cast<size_t>(kb) * 1024u;
+   }
+ }
+@@ -755,4 +749,14 @@
+ 
+   const size_t pedido = buffer.size();
++  if (!ventana_activa_ && !ventana_contada_ && ventana_tam_ && pedido &&
++      pedido <= ventana_tam_ / kPeticionMaxFraccion) {
++    const int64_t max = REXCVAR_GET(nfsmw_io_ventanas_max);
++    if (g_ventanas_vivas.fetch_add(1, std::memory_order_relaxed) < max) {
++      ventana_activa_ = true;
++      ventana_contada_ = true;
++    } else {
++      g_ventanas_vivas.fetch_sub(1, std::memory_order_relaxed);
++    }
++  }
+   if (ventana_activa_ && pedido && pedido <= ventana_tam_ / kPeticionMaxFraccion) {
+     // The request falls entirely within what is already in RAM.
+@@ -783,4 +787,9 @@
+     }
+ 
++    if (!ventana_activa_ && ventana_contada_) {
++      g_ventanas_vivas.fetch_sub(1, std::memory_order_relaxed);
++      ventana_contada_ = false;
++      ventana_tam_ = 0;  // do not re-enable a proven unhelpful window
++    }
+     if (servida) {
+       return estado;
+@@ -850,4 +859,11 @@
+   ventana_activa_ = false;
+   ventana_bytes_ = 0;
++  ventana_tam_ = 0;
++  if (ventana_contada_) {
++    g_ventanas_vivas.fetch_sub(1, std::memory_order_relaxed);
++    ventana_contada_ = false;
++  }
++  ventana_.clear();
++  ventana_.shrink_to_fit();
+ 
+   if (file_handle_->Write(byte_offset, buffer.data(), buffer.size(), out_bytes_written)) {
+@@ -868,4 +884,11 @@
+   ventana_activa_ = false;
+   ventana_bytes_ = 0;
++  ventana_tam_ = 0;
++  if (ventana_contada_) {
++    g_ventanas_vivas.fetch_sub(1, std::memory_order_relaxed);
++    ventana_contada_ = false;
++  }
++  ventana_.clear();
++  ventana_.shrink_to_fit();
+ 
+   if (file_handle_->SetLength(length)) {
+--- a/src/x360/deko/destinos.cpp
++++ b/src/x360/deko/destinos.cpp
+@@ -424,5 +424,13 @@
+     v = texelFetch(origen, p + copia.desplazamiento.xy, 0);
+   }
+-  if (copia.modo.x == 3) {
++  if (copia.modo.x == 5) {
++    uint w = floatBitsToUint(v.r);
++    color = vec4(float(w & 255u), float((w >> 8) & 255u), float((w >> 16) & 255u), float(w >> 24)) / 255.0;
++    return;
++  } else if (copia.modo.x == 6) {
++    uvec4 b = uvec4(round(clamp(v, 0.0, 1.0) * 255.0));
++    color = vec4(uintBitsToFloat(b.r | (b.g << 8) | (b.b << 16) | (b.a << 24)), 0.0, 0.0, 1.0);
++    return;
++  } else if (copia.modo.x == 3) {
+     // A 7e3 drawing read as 8_8_8_8: its 32-bit word (R | G << 10 | B << 20 | A << 30), byte by byte.
+     uint w = a7e3(v.r) | (a7e3(v.g) << 10) | (a7e3(v.b) << 20) | (uint(round(clamp(v.a, 0.0, 1.0) * 3.0)) << 30);
+@@ -1429,5 +1437,5 @@
+   // 32-bit formats from the 64-bit ones (16_16_16_16 and its float, 5 and 7), whose tiles hold half the pixels.
+   const bool flotante = EsDestinoFlotante(formato);
+-  const uint32_t clase = ((formato == 5 || formato == 7) ? 1u : 0u) | (flotante ? 2u : 0u);
++  const uint32_t clase = formato == 14 ? 4u : (((formato == 5 || formato == 7) ? 1u : 0u) | (flotante ? 2u : 0u));
+   const uint64_t clave = (uint64_t(base) << 20) | (uint64_t(clase) << 16) | pitch;
+   if (auto it = destinos_.find(clave); it != destinos_.end()) {
+@@ -1438,8 +1446,10 @@
+   ImagenDk imagen;
+   uint32_t flags = DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine;
+-  if (REXCVAR_GET(nfsmw_dk_compresion_color)) {
++  if (formato != 14 && REXCVAR_GET(nfsmw_dk_compresion_color)) {
+     flags |= DkImageFlags_HwCompression;
+   }
+-  if (!CrearImagen(imagen, DkImageType_2D, flotante ? DkImageFormat_RGBA16_Float : DkImageFormat_RGBA8_Unorm, pitch, alto,
++  const DkImageFormat formato_host = formato == 14 ? DkImageFormat_R32_Float :
++      (flotante ? DkImageFormat_RGBA16_Float : DkImageFormat_RGBA8_Unorm);
++  if (!CrearImagen(imagen, DkImageType_2D, formato_host, pitch, alto,
+                    1, 1, flags, "destino de color")) {
+     Rechazar(8, "no se pudo crear un destino de render");
+@@ -1470,5 +1480,5 @@
+   static const bool con_flotantes = REXCVAR_GET(deko_destinos_flotantes);
+   const bool de_64 = formato == 5 || formato == 7;
+-  if (!con_flotantes || de_64 || !pitch) {
++  if (formato == 14 || !con_flotantes || de_64 || !pitch) {
+     return ImagenColor(base, formato, pitch);
+   }
+@@ -1562,5 +1572,6 @@
+   const uint64_t fila_baldosas = uint64_t((pitch + 31) / 32) * 4096;  // 32 rows of 4-byte texels
+   for (auto& [b, r] : resueltas_) {
+-    if (b >= base || r.imagen.profundidad != profundidad || r.imagen.ancho != ancho) {
++    if (b >= base || r.imagen.profundidad != profundidad || r.imagen.ancho != ancho ||
++        r.imagen.formato == DkImageFormat_R32_Float) {
+       continue;
+     }
+@@ -1583,7 +1594,8 @@
+   }
+   static const bool con_flotantes = REXCVAR_GET(deko_destinos_flotantes);
+-  const DkImageFormat formato_host = profundidad                                ? DkImageFormat_Z24S8
+-                                     : con_flotantes && CopiaFlotante(formato) ? DkImageFormat_RGBA16_Float
+-                                                                                : DkImageFormat_RGBA8_Unorm;
++  const DkImageFormat formato_host = profundidad ? DkImageFormat_Z24S8
++      : formato == 36 ? DkImageFormat_R32_Float
++      : con_flotantes && CopiaFlotante(formato) ? DkImageFormat_RGBA16_Float
++      : DkImageFormat_RGBA8_Unorm;
+   if (auto it = resueltas_.find(base); it != resueltas_.end()) {
+     Resuelta& r = it->second;
+@@ -1797,5 +1809,5 @@
+     }
+   }
+-  if (!DestinoComoRgba8(formato_color)) {
++  if (formato_color != 14 && !DestinoComoRgba8(formato_color)) {
+     return Rechazar(100 + formato_color, "formato de destino de render todavia no soportado");
+   }
+@@ -1823,5 +1835,5 @@
+     if ((info_destino >> 3) & 0x1) {
+       Rechazar(3, "copia a textura 3D o array: todavia no");
+-    } else if (!CopiaComoRgba8(formato_destino)) {
++    } else if (formato_destino != 36 && !CopiaComoRgba8(formato_destino)) {
+       Rechazar(300 + formato_destino, "formato de copia todavia no soportado");
+     } else {
+@@ -1845,5 +1857,5 @@
+           x0 == 0 && ancho_resolve < pitch_destino && ancho_resolve + 32 > pitch_destino ? ancho_resolve : pitch_destino;
+       uint32_t filas_banda = 0;
+-      if ((resuelta = BandaDe(base_resuelta, ancho_textura, alto_destino, pitch_destino, false, filas_banda))) {
++      if (formato_destino != 36 && (resuelta = BandaDe(base_resuelta, ancho_textura, alto_destino, pitch_destino, false, filas_banda))) {
+         dy += filas_banda;  // base_resuelta is now the texture's own
+       }
+@@ -1877,6 +1889,13 @@
+       const bool desde_7e3 = (formato_color == 3 || formato_color == 12) &&
+                              destino_render->formato == DkImageFormat_RGBA8_Unorm;
+-      const int32_t modo_copia = bits_7e3 ? kCopia7e3 : desde_7e3 ? kCopia8888A7e3 : kCopiaValor;
+-      const bool transforma = bits_7e3 || desde_7e3 || sesgo != 0;
++      const bool crudo = comando == uint32_t(xenos::CopyCommand::kRaw);
++      // Preserve raw 32-bit words between the native R32F and RGBA8 layouts.
++      const bool r32_a_bytes = crudo && destino_render->formato == DkImageFormat_R32_Float &&
++                               resuelta->imagen.formato == DkImageFormat_RGBA8_Unorm;
++      const bool bytes_a_r32 = crudo && destino_render->formato == DkImageFormat_RGBA8_Unorm &&
++                               resuelta->imagen.formato == DkImageFormat_R32_Float;
++      const int32_t modo_copia = r32_a_bytes ? 5 : bytes_a_r32 ? 6
++          : bits_7e3 ? kCopia7e3 : desde_7e3 ? kCopia8888A7e3 : kCopiaValor;
++      const bool transforma = r32_a_bytes || bytes_a_r32 || bits_7e3 || desde_7e3 || sesgo != 0;
+       static const bool frontal_perezoso = REXCVAR_GET(nfsmw_nativo_frontal_perezoso);
+       const bool frontal = frontal_perezoso && !frontal_apagado_ && base_resuelta == ultimo_frontal_ && !encoger &&
+@@ -1989,6 +2008,12 @@
+     const uint64_t valor = uint64_t(reg.rb_color_clear) | (uint64_t(reg.rb_color_clear_lo) << 32);
+     borrado_previo_[destino_render->serie] = {valor, dibujados_};
+-    for (uint32_t j = 0; j < 4; ++j) {
+-      destino_render->borrado_color[j] = float((valor >> (j * 8)) & 0xFF) * (1.0f / 255.0f);
++    if (destino_render->formato == DkImageFormat_R32_Float) {
++      destino_render->borrado_color[0] = std::bit_cast<float>(reg.rb_color_clear);
++      destino_render->borrado_color[1] = destino_render->borrado_color[2] = 0.0f;
++      destino_render->borrado_color[3] = 1.0f;
++    } else {
++      for (uint32_t j = 0; j < 4; ++j) {
++        destino_render->borrado_color[j] = float((valor >> (j * 8)) & 0xFF) * (1.0f / 255.0f);
++      }
+     }
+     // Done when the target is next bound (EmpezarPase), resolved or painted, not now: the front buffer may still be
+@@ -2509,5 +2534,5 @@
+   const bool flotante = imagen.formato == DkImageFormat_RGBA16_Float;
+   if (maximo <= 0 || uint64_t(ancho) * alto > uint64_t(maximo) ||
+-      (imagen.formato != DkImageFormat_RGBA8_Unorm && !flotante)) {
++      (imagen.formato != DkImageFormat_RGBA8_Unorm && imagen.formato != DkImageFormat_R32_Float && !flotante)) {
+     return;
+   }
+@@ -2580,5 +2605,5 @@
+     dkMemBlockFlushCpuCache(lectura_bloque_, p.offset, p.ancho * p.alto * p.bytes_texel);  // the GPU's, not the cache
+     const uint8_t* const datos = lectura_cpu_ + p.offset;
+-    const bool intercambio = (p.info >> 24) & 0x1;
++    const bool intercambio = ((p.info >> 7) & 0x3F) != 36 && ((p.info >> 24) & 0x1);
+     const uint32_t orden_copia = p.info & 0x7;  // Endian128: 0-3 as xenos::Endian
+     const auto orden = orden_copia <= 3 ? static_cast<xenos::Endian>(orden_copia) : xenos::Endian::k8in32;
+--- a/src/x360/deko/dibujos.cpp
++++ b/src/x360/deko/dibujos.cpp
+@@ -1392,5 +1392,5 @@
+     const uint32_t info = r[kInfoColor[i]];
+     const uint32_t formato = (info >> 16) & 0xF;
+-    if (!DestinoComoRgba8(formato)) {
++    if (formato != 14 && !DestinoComoRgba8(formato)) {
+       return Rechazar(200 + formato, "formato de destino de color todavia no soportado");
+     }
+@@ -1953,4 +1953,14 @@
+         tijera.height = std::min(tijera.height, limite - tijera.y);
+       }
++    }
++  }
++  if (!vacio && !solo_exportar && g_.pase_ancho >= 1280 &&
++      (viewport[2] <= float(g_.pase_ancho) * 0.51f || tijera.width <= g_.pase_ancho / 2)) {
++    static uint32_t avisos_bully_viewport = 0;
++    if (avisos_bully_viewport++ < 16) {
++      REXLOG_INFO("[bully-viewport] target={}x{} viewport=({},{} {}x{}) scissor=({},{} {}x{}) pitch={} surface={:08X} ms={} scale={}",
++                  g_.pase_ancho, g_.pase_alto, viewport[0], viewport[1], viewport[2], viewport[3],
++                  tijera.x, tijera.y, tijera.width, tijera.height, pitch,
++                  r[gr::XE_GPU_REG_RB_SURFACE_INFO], ms_activo_, pase_escala_);
+     }
+   }
+--- a/src/x360/deko/texturas.cpp
++++ b/src/x360/deko/texturas.cpp
+@@ -543,4 +543,7 @@
+       // The emulation's copy swaps channels in memory (copy_dest_swap) and the fetch swizzle undoes it; here the copy
+       // is image to image, so the swap goes into the host channels.
++      if (resuelta->formato == DkImageFormat_R32_Float) {
++        return VistaDe(*resuelta, swizzle, kSwizzleRRRR);
++      }
+       return VistaDe(*resuelta, swizzle, resuelta->intercambio_rb ? kSwizzleBGRA : kSwizzleRGBA, gamma);
+     }
