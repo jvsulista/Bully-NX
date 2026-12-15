@@ -4,6 +4,9 @@ on:
   push:
     paths:
       - '.github/workflows/xbox360-switch-runtime.yml'
+      - 'xbox360/cmake/switch-devkitA64.cmake'
+      - 'xbox360/tools/patch_exception_slots.py'
+      - 'xbox360/tools/audit_tls.py'
 permissions:
   contents: read
 jobs:
@@ -48,6 +51,7 @@ jobs:
       - name: Configure Switch runtime
         run: |
           python3 sdk/tools/switch_setup.py
+          python3 xbox360/tools/patch_exception_slots.py sdk
           mkdir -p runtime-consumer
           printf '%s\n' 'cmake_minimum_required(VERSION 3.25)' 'project(x360_runtime LANGUAGES C CXX)' 'add_subdirectory("../sdk" rexglue-sdk)' > runtime-consumer/CMakeLists.txt
           export DEVKITPRO=/opt/devkitpro
@@ -65,6 +69,7 @@ jobs:
           for lib in rexruntime aes128 mspack o1heap libavcodec libavutil spdlog fmt xxhash; do
             test -s "$libdir/lib$lib.a" || { echo "Missing archive: lib$lib.a"; exit 1; }
           done
+          python3 xbox360/tools/audit_tls.py "$runtime" "$libdir/libspdlog.a"
           tar -czf switch-runtime.tar.gz "$runtime" sdk-revision.txt
           tar -czf switch-link-libraries.tar.gz "$libdir" sdk-revision.txt
       - uses: actions/upload-artifact@v4
