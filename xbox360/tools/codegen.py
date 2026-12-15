@@ -38,7 +38,17 @@ def main():
     manifests = list(out.glob("*_manifest.toml"))
     if len(manifests)!=1:
         raise RuntimeError("unexpected generated manifest layout")
-    run(["codegen",str(manifests[0])],"codegen.log")
+    # ReXGlue init normalizes the filename to lower case; Linux is case sensitive.
+    manifest = manifests[0]
+    original = manifest.read_text()
+    entry = tomllib.loads(original)["entrypoint"]["file_path"]
+    if (out/entry).resolve() != xexes[0].resolve():
+        import os, json
+        exact = os.path.relpath(xexes[0], out)
+        if original.count("file_path = "+json.dumps(entry)) != 1:
+            raise RuntimeError("unexpected entrypoint syntax")
+        manifest.write_text(original.replace("file_path = "+json.dumps(entry), "file_path = "+json.dumps(exact)))
+    run(["codegen",str(manifest)],"codegen.log")
     units = list((out/"generated").rglob("*.cpp"))
     if not units:
         raise RuntimeError("no generated C++ files")
