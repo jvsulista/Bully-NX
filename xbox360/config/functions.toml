@@ -65,3 +65,6 @@
 # V0.61 hardware fatal after loading screen assets. Preserve previous interior entry.
 [functions."0x82A70EE0"]
 [functions."0x82A70F54"]
+
+# V0.62 hardware fatal immediately after opening Rockstar WMV.
+[functions."0x82876340"]
