@@ -61,3 +61,7 @@
 [functions."0x823DAC18"]
 [functions."0x82775328"]
 [functions."0x82B57EE8"]
+
+# V0.61 hardware fatal after loading screen assets. Preserve previous interior entry.
+[functions."0x82A70EE0"]
+[functions."0x82A70F54"]
