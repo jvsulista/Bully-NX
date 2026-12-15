@@ -37,3 +37,27 @@
 # V0.56 hardware fatal during shader/asset initialization. Codegen merges
 # existing 0x8269AA24 into 0x8269AA10; retain old entry in incremental build.
 [functions."0x8269AA10"]
+
+# Full relink preparation: restore previously merged interior mapping.
+[functions."0x8269AA24"]
+# Data-referenced short wrappers with verified tail targets.
+[functions."0x8287DD68"]
+[functions."0x82883F10"]
+[functions."0x82883F18"]
+[functions."0x82883F20"]
+[functions."0x82884E90"]
+[functions."0x828860C8"]
+[functions."0x828860D0"]
+[functions."0x828860D8"]
+[functions."0x828860E8"]
+[functions."0x828860F8"]
+[functions."0x82946DD0"]
+[functions."0x829DB228"]
+# Verified simple getters and pointer-return wrappers.
+[functions."0x8220A860"]
+[functions."0x823C06C8"]
+[functions."0x823C09B8"]
+[functions."0x823C9F20"]
+[functions."0x823DAC18"]
+[functions."0x82775328"]
+[functions."0x82B57EE8"]
