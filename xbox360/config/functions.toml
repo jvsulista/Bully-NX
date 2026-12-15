@@ -1,1 +1,5 @@
-# No validated additional function entries yet. Never copy Vilgax addresses.
+# Verified on the exact Bully XEX; direct branch 0x82886104 -> adjustor thunk.
+[functions."0x82885D20"]
+# Conditional tail branch from 0x821E08AC. Real body decoded as li r3,1; blr.
+# Regeneration emits a conditional call and return without the prior REX_FATAL.
+[functions."0x821E0864"]

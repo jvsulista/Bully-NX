@@ -48,6 +48,14 @@ def main():
         if original.count("file_path = "+json.dumps(entry)) != 1:
             raise RuntimeError("unexpected entrypoint syntax")
         manifest.write_text(original.replace("file_path = "+json.dumps(entry), "file_path = "+json.dumps(exact)))
+    # Import only hints belonging to this exact hash-pinned profile.
+    hints = a.profile.resolve().parent / "functions.toml"
+    if hints.is_file():
+        shutil.copyfile(hints, out / "functions.toml")
+        raw = manifest.read_text()
+        if raw.count("includes = []") != 1:
+            raise RuntimeError("unexpected manifest include layout")
+        manifest.write_text(raw.replace("includes = []", 'includes = ["functions.toml"]'))
     run(["codegen",str(manifest)],"codegen.log")
     units = list((out/"generated").rglob("*.cpp"))
     if not units:
