@@ -1,0 +1,88 @@
+--- a/include/rex/x360/deko/render.h
++++ b/include/rex/x360/deko/render.h
+@@ -506,4 +506,6 @@
+   DkShader fs_copia_color_ms_{};  // kFsCopiaColor from a 4x companion
+   bool fs_copia_color_ms_valido_ = false;
++  DkShader fs_copia_profundidad_ms_{};
++  bool fs_copia_profundidad_ms_valido_ = false;
+   void ReservarExportacion(const uint32_t* r, uint32_t vertices, uint32_t& dword, uint32_t& capacidad);
+   void AplicarExportaciones(uint32_t ranura, bool en_medio);  // en_medio: inside a work (the geometry store forgets)
+--- a/src/x360/deko/destinos.cpp
++++ b/src/x360/deko/destinos.cpp
+@@ -456,4 +456,16 @@
+ )";
+ 
++// Direct 4x depth resolve: same sample zero as the sample-space fallback.
++constexpr const char* kFsCopiaProfundidadMs = R"(#version 460
++layout(binding = 0) uniform sampler2DMS origen;
++layout(std140, binding = 0) uniform Copia {
++  ivec4 desplazamiento;
++} copia;
++void main() {
++  ivec2 fuente = ivec2(gl_FragCoord.xy) + copia.desplazamiento.xy;
++  gl_FragDepth = texelFetch(origen, fuente, 0).r;
++}
++)";
++
+ // The stencil restore (RestaurarEstencil): the red byte of the colour drawn at the depth buffer's base. Depth tiles hold
+ // the two 40-sample halves of every 80-sample-wide tile swapped against colour tiles (as Xenia's render target cache
+@@ -841,6 +853,10 @@
+   // menu resolves each tile after drawing it; each one unpacked every row drawn so far (about 36 a frame).
+   const ImagenDk* ms_origen = nullptr;
+-  if (muestras > 1 && !destino.profundidad && fs_copia_color_ms_valido_ && origen.ms_nueva &&
+-      y0 + alto * muestras <= origen.ms_filas) {
++  const bool z = destino.profundidad;
++  // Color coordinates here are sample-space; depth coordinates are pixels.
++  const bool ms_shader = z ? fs_copia_profundidad_ms_valido_ : fs_copia_color_ms_valido_;
++  const uint64_t last_row = z ? (uint64_t(y0) + alto) * muestras : uint64_t(y0) + uint64_t(alto) * muestras;
++  if (muestras == 2 && ms_shader && origen.ms_nueva &&
++      origen.profundidad == z && last_row <= origen.ms_filas) {
+     auto it = ms_de_.find(origen.serie);
+     if (it != ms_de_.end() && it->second.viva) {
+@@ -853,5 +869,4 @@
+   }
+   EscribirMuestras(destino);
+-  const bool z = destino.profundidad;
+   if (!vs_salida_valido_ || !(z ? fs_copia_profundidad_valido_ : fs_copia_color_valido_)) {
+     return false;
+@@ -874,5 +889,6 @@
+   std::memcpy(ubo.cpu + 16, modos, sizeof(modos));
+   std::memcpy(ubo.cpu + 32, escalas, sizeof(escalas));
+-  const uint32_t ranura = ms_origen ? VistaDe(*ms_origen, 0x688, 0x688) : VistaDe(origen, 0x688, z ? 0 /* RRRR */ : 0x688);
++  const uint32_t ranura = ms_origen ? VistaDe(*ms_origen, 0x688, z ? 0 : 0x688)
++                                    : VistaDe(origen, 0x688, z ? 0 /* RRRR */ : 0x688);
+   DkCmdBuf cmd = nucleo_.comandos();
+   MarcarGpu(kGpuCopias);
+@@ -929,5 +945,6 @@
+   dkCmdBufBindVtxBufferState(cmd, nullptr, 0);
+   const DkShader* shaders[2] = {&vs_salida_,
+-                                z ? &fs_copia_profundidad_ : ms_origen ? &fs_copia_color_ms_ : &fs_copia_color_};
++                                z ? (ms_origen ? &fs_copia_profundidad_ms_ : &fs_copia_profundidad_)
++                                  : (ms_origen ? &fs_copia_color_ms_ : &fs_copia_color_)};
+   dkCmdBufBindShaders(cmd, DkStageFlag_GraphicsMask, shaders, 2);
+   dkCmdBufBindUniformBuffer(cmd, DkStage_Fragment, 0, ubo.gpu, 256);
+@@ -2249,5 +2266,10 @@
+   // What is resolved must be the target's real content: a swap may have taken it away, a clear may be pending, the
+   // useful area grows to what is read.
+-  LeerMuestras(*profundidad);
++  // Keep the real 4x surface until Copiar3D decides whether direct sampling
++  // is valid. Pending clears and incomplete bands retain the old path.
++  if (muestras != 2 || !fs_copia_profundidad_ms_valido_ ||
++      profundidad->contenido_invalido || profundidad->borrado_pendiente) {
++    LeerMuestras(*profundidad);
++  }
+   RestaurarContenido(*profundidad, true);
+   if (y1 > 0) {
+@@ -2758,4 +2780,12 @@
+   const deko::Compilador::Resultado z = compilador_.Compilar(false, kFsCopiaProfundidad);
+   fs_copia_profundidad_valido_ = z.ok && nucleo_.CargarShader(fs_copia_profundidad_, z.dksh, "copia de profundidad");
++  {
++    const auto ms_z = compilador_.Compilar(false, kFsCopiaProfundidadMs);
++    fs_copia_profundidad_ms_valido_ =
++        ms_z.ok && nucleo_.CargarShader(fs_copia_profundidad_ms_, ms_z.dksh, "direct 4x depth resolve");
++    if (!fs_copia_profundidad_ms_valido_) {
++      REXLOG_WARN("[deko3d] direct 4x depth resolve unavailable: {}", ms_z.log);
++    }
++  }
+   if (!fs_copia_color_valido_ || !fs_copia_profundidad_valido_) {
+     REXLOG_ERROR("[deko3d] no se pudieron compilar las copias en el motor 3D ({} / {}): se copia con el motor de copias",
