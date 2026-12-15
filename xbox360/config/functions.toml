@@ -5,3 +5,20 @@
 [functions."0x821E0864"]
 # V0.52 hardware fatal: validated real initialization wrapper, tail target 0x8269C3D0.
 [functions."0x82B6AB50"]
+
+# V0.54 hardware failure at 0x82B857A8; 14 missing code targets in the same
+# contiguous .data initializer table 0x82BF0014..0x82BF2658 (2450 entries).
+[functions."0x82B857A8"]
+[functions."0x82B85A38"]
+[functions."0x82B85AC0"]
+[functions."0x82B85F90"]
+[functions."0x82B86018"]
+[functions."0x82B86268"]
+[functions."0x82B86340"]
+[functions."0x82B86378"]
+[functions."0x82B86450"]
+[functions."0x82B86520"]
+[functions."0x82B866B0"]
+[functions."0x82B86C38"]
+[functions."0x82B86C50"]
+[functions."0x82B86D00"]
