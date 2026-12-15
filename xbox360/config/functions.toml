@@ -85,3 +85,6 @@
 # V0.68 hardware fatal during story. Preserve original interior entry.
 [functions."0x82410D88"]
 [functions."0x82410DE0"]
+
+# V0.69 hardware fatal at 15:44:28, preserve real method body.
+[functions."0x824A0768"]
