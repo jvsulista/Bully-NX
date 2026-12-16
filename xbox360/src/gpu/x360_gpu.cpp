@@ -13,6 +13,8 @@
 #include <tuple>
 #include <set>
 #include <rex/graphics/register_file.h>
+#include <rex/graphics/registers.h>
+#include <cstdint>
 #include <rex/ui/deko3d/cache_dksh.h>
 #include "halo3_traductor.h"
 #include <rex/graphics/graphics_system.h>
@@ -46,7 +48,8 @@ class Processor final : public g::CommandProcessor {
   }
   void ShutdownContext() override {
     renderer_.reset();
-    last_vertex_ = {}; last_pixel_ = {};
+    vertex_cache_ = {}; pixel_cache_ = {};
+    framing_valid_ = false;
     constants_vs_ = {}; constants_ps_ = {};
     dirty_constants_ = {0, 256, 0, 256};
     translated_.clear(); failed_.clear(); shaders_.clear();
@@ -92,14 +95,34 @@ class Processor final : public g::CommandProcessor {
     draw.generacion_constantes_vs = constants_vs_.Update(draw.registros + x::kRegConstantesVs, dirty_constants_.data());
     draw.generacion_constantes_ps = constants_ps_.Update(draw.registros + x::kRegConstantesPs, dirty_constants_.data() + 2);
     draw.sucio_constantes = dirty_constants_.data();
-    draw.generacion_fetch = draw.generacion_encuadre = ++draw_generation_;
+    draw.generacion_fetch = ++draw_generation_;
+    // Exact comparison, not a hash: all guest registers used by the pinned
+    // SDK's CalcularEncuadre. RenderDk independently checks the pass serial.
+    namespace gr = rex::graphics;
+    const auto* r = draw.registros;
+    const std::array<uint32_t, 12> framing{
+        r[gr::XE_GPU_REG_PA_CL_VTE_CNTL],
+        r[gr::XE_GPU_REG_PA_CL_VPORT_XSCALE], r[gr::XE_GPU_REG_PA_CL_VPORT_XOFFSET],
+        r[gr::XE_GPU_REG_PA_CL_VPORT_YSCALE], r[gr::XE_GPU_REG_PA_CL_VPORT_YOFFSET],
+        r[gr::XE_GPU_REG_PA_CL_VPORT_ZSCALE], r[gr::XE_GPU_REG_PA_CL_VPORT_ZOFFSET],
+        r[gr::XE_GPU_REG_PA_SC_WINDOW_OFFSET],
+        r[gr::XE_GPU_REG_PA_SC_WINDOW_SCISSOR_TL], r[gr::XE_GPU_REG_PA_SC_WINDOW_SCISSOR_BR],
+        r[gr::XE_GPU_REG_PA_CL_CLIP_CNTL], r[gr::XE_GPU_REG_PA_SU_SC_MODE_CNTL]};
+    if (!framing_valid_ || framing != framing_registers_) {
+      framing_registers_ = framing;
+      framing_generation_ = draw_generation_;
+      framing_valid_ = true;
+    }
+    draw.generacion_encuadre = framing_generation_;
     return renderer_->Dibujar(draw);
   }
   bool IssueCopy() override {
+    framing_valid_ = false;  // conservative across resolve/copy boundaries
     return renderer_ && renderer_->Copiar(x::LeerRegistrosCopia(register_file_->values));
   }
  public:
   void IssueSwap(uint32_t, uint32_t width, uint32_t height) override {
+    framing_valid_ = false;  // do not reuse viewport state across presentation
     if (renderer_ && graphics_system_->presenter()) {
       ++swap_count_;
       const int32_t capture_frame = REXCVAR_GET(x360_capture_frame);
@@ -121,7 +144,7 @@ class Processor final : public g::CommandProcessor {
  private:
   // Shader objects are owned by shaders_ and remain stable until ShutdownContext.
   // Keep the complete microcode key on misses; avoid allocating and comparing it
-  // on consecutive draws of the same immutable shader and translation parameters.
+  // on repeated draws, including alternation between immutable shaders.
   struct RecentTranslation {
     const g::Shader* shader = nullptr;
     uint32_t interpolators = 0, pixel_position = 0;
@@ -131,14 +154,23 @@ class Processor final : public g::CommandProcessor {
                                       uint32_t interpolators, uint32_t pixel_position) {
     // The external resolver may have its own lifetime and invalidation policy.
     if (resolver_) return resolver_(vertex, shader->ucode_data());
-    auto& recent = vertex ? last_vertex_ : last_pixel_;
+    auto& cache = vertex ? vertex_cache_ : pixel_cache_;
+    // Fixed-size, exact-key memoization. Hash collisions only evict; the
+    // complete original translation key remains authoritative on misses.
+    const uint64_t key = (uint64_t(reinterpret_cast<uintptr_t>(shader)) >> 4) ^
+        (uint64_t(interpolators) * 0x9E3779B97F4A7C15ull) ^
+        (uint64_t(pixel_position) * 0xBF58476D1CE4E5B9ull);
+    auto& recent = cache[(key ^ (key >> 32) ^ (key >> 17)) & (cache.size() - 1)];
     if (recent.shader == shader && recent.interpolators == interpolators &&
         recent.pixel_position == pixel_position) return recent.result;
     const auto* result = Resolve(vertex, shader->ucode_data(), interpolators, pixel_position);
     recent = {shader, interpolators, pixel_position, result};
     return result;
   }
-  RecentTranslation last_vertex_, last_pixel_;
+  std::array<RecentTranslation, 256> vertex_cache_{}, pixel_cache_{};
+  std::array<uint32_t, 12> framing_registers_{};
+  uint64_t framing_generation_ = 0;
+  bool framing_valid_ = false;
   ConstantBank constants_vs_, constants_ps_;
   std::array<uint32_t, 4> dirty_constants_{0, 256, 0, 256};
   using TranslationKey = std::tuple<bool, uint32_t, uint32_t, std::vector<uint32_t>>;
